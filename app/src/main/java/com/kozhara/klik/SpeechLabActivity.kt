@@ -241,7 +241,7 @@ private suspend fun recognise(r: EngineRun, pcm: ShortArray, files: ModelFiles, 
         if (m == null) {
             GeminiCloudEngine(key.trim(), model.trim())
         } else if (m == SpeechModel.WHISPER_TURBO) {
-            WhisperEngine.load(files.file(m).path)
+            WhisperEngine.load(files.file(m).path, Prefs(files.context))
         } else {
             GemmaEngine.load(files.file(m).path)
         }
@@ -254,7 +254,7 @@ private suspend fun recognise(r: EngineRun, pcm: ShortArray, files: ModelFiles, 
     // Where did it run? For Gemma: GPU, or CPU with the reason the GPU failed. Whisper runs on the CPU.
     val where = when (engine) {
         is GemmaEngine -> if (engine.gpuError == null) "on GPU" else "on CPU (GPU failed: ${engine.gpuError.take(120)})"
-        is WhisperEngine -> "on CPU"
+        is WhisperEngine -> "on ${engine.backend}"
         else -> "in the cloud"
     }
     val t1 = System.currentTimeMillis()

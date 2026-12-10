@@ -12,6 +12,24 @@ set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 
+# --- GPU through Vulkan -------------------------------------------------------------------
+# whisper.cpp runs on the phone's GPU through Vulkan; if the GPU can't be used it runs on the CPU.
+# Building it needs: C++ Vulkan headers (vulkan.hpp; CI passes them in VULKAN_HEADERS), the shader
+# compiler that ships with the NDK, and a known place for the host-side shader generator.
+if(DEFINED ENV{VULKAN_HEADERS} AND EXISTS "$ENV{VULKAN_HEADERS}/include/vulkan/vulkan.hpp")
+    set(GGML_VULKAN ON CACHE BOOL "" FORCE)
+    set(CMAKE_C_FLAGS "-I$ENV{VULKAN_HEADERS}/include ${CMAKE_C_FLAGS}")
+    set(CMAKE_CXX_FLAGS "-I$ENV{VULKAN_HEADERS}/include ${CMAKE_CXX_FLAGS}")
+    set(Vulkan_INCLUDE_DIR "$ENV{VULKAN_HEADERS}/include" CACHE PATH "" FORCE)
+    file(GLOB KLIK_GLSLC "${ANDROID_NDK}/shader-tools/*/glslc")
+    list(GET KLIK_GLSLC 0 KLIK_GLSLC)
+    set(Vulkan_GLSLC_EXECUTABLE "${KLIK_GLSLC}" CACHE FILEPATH "" FORCE)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    message(STATUS "Klik: Whisper with Vulkan, glslc ${KLIK_GLSLC}")
+else()
+    message(STATUS "Klik: Whisper CPU only (no VULKAN_HEADERS)")
+endif()
+
 FetchContent_Declare(
     whisper
     GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git

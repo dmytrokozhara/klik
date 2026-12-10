@@ -112,4 +112,6 @@
     <string name="update_latest">У вас найновіша версія</string>
     <string name="update_checking">Перевіряю оновлення…</string>
     <string name="update_offline">Не вдалося перевірити оновлення</string>
+    <string name="voice_whisper_gpu">Whisper на відеочипі</string>
+    <string name="voice_whisper_gpu_summary">Швидше, через Vulkan. Вимикається сам, якщо відеочип дасть збій.</string>
 </resources>

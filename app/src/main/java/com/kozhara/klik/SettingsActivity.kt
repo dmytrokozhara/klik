@@ -297,6 +297,15 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
             r
         }
         Group(*engineRows.toTypedArray())
+        var whisperGpu by remember { mutableStateOf(prefs.whisperGpu) }
+        Group({ shape ->
+            SettingsRow(
+                shape, stringResource(R.string.voice_whisper_gpu),
+                subtitle = stringResource(R.string.voice_whisper_gpu_summary),
+                onClick = { whisperGpu = !whisperGpu; prefs.whisperGpu = whisperGpu },
+                trailing = { Switch(checked = whisperGpu, onCheckedChange = { whisperGpu = it; prefs.whisperGpu = it }) },
+            )
+        })
 
         GroupLabel(stringResource(R.string.voice_cleanup))
         val off = stringResource(R.string.voice_cleanup_off)

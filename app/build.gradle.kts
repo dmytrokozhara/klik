@@ -15,7 +15,7 @@ android {
 
     defaultConfig {
         applicationId = "com.kozhara.klik"
-        minSdk = 31
+        minSdk = 33
         targetSdk = 35
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"

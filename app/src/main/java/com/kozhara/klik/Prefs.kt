@@ -39,7 +39,19 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_CLEANUP, "full").orEmpty()
         set(value) = sp.edit().putString(KEY_CLEANUP, value).apply()
 
+    /** Run Whisper on the GPU (Vulkan) when possible. Turned off automatically after a GPU crash. */
+    var whisperGpu: Boolean
+        get() = sp.getBoolean(KEY_WHISPER_GPU, true)
+        set(value) = sp.edit().putBoolean(KEY_WHISPER_GPU, value).commit().let { }
+
+    /** Set while a GPU load is being tried; still set on the next start = it crashed. */
+    var whisperGpuAttempt: Boolean
+        get() = sp.getBoolean(KEY_WHISPER_GPU_ATTEMPT, false)
+        set(value) = sp.edit().putBoolean(KEY_WHISPER_GPU_ATTEMPT, value).commit().let { }
+
     companion object {
+        private const val KEY_WHISPER_GPU = "whisper_gpu"
+        private const val KEY_WHISPER_GPU_ATTEMPT = "whisper_gpu_attempt"
         private const val KEY_SPEECH = "speech_engine"
         private const val KEY_CLEANUP = "cleanup"
         private const val KEY_GEMINI_KEY = "gemini_key"

@@ -174,13 +174,14 @@ object WhisperNative {
         System.loadLibrary("klikwhisper")
     }
 
-    external fun init(modelPath: String): Long
+    external fun init(modelPath: String, useGpu: Boolean): Long
+    external fun gpus(): ByteArray
     external fun transcribe(handle: Long, samples: FloatArray, language: String, threads: Int): ByteArray
     external fun free(handle: Long)
 }
 
-/** OpenAI Whisper through whisper.cpp, fully offline. */
-class WhisperEngine private constructor(private val handle: Long) : SpeechEngine {
+/** OpenAI Whisper through whisper.cpp, fully offline; on the GPU (Vulkan) when it can be. */
+class WhisperEngine private constructor(private val handle: Long, val backend: String) : SpeechEngine {
     private val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(4, 8)
 
     override suspend fun transcribe(pcm: ShortArray): String = withContext(Dispatchers.Default) {
@@ -190,10 +191,30 @@ class WhisperEngine private constructor(private val handle: Long) : SpeechEngine
     override fun close() = WhisperNative.free(handle)
 
     companion object {
-        suspend fun load(path: String): WhisperEngine = withContext(Dispatchers.Default) {
-            val h = WhisperNative.init(path)
+        /**
+         * Loads on the GPU if allowed, and proves it with a short warm-up. A GPU driver crash would
+         * kill the keyboard, so a marker is set during the attempt: if the app died with it set,
+         * the next load goes straight to the CPU and turns the GPU option off.
+         */
+        suspend fun load(path: String, prefs: Prefs): WhisperEngine = withContext(Dispatchers.Default) {
+            if (prefs.whisperGpuAttempt) {
+                prefs.whisperGpuAttempt = false
+                prefs.whisperGpu = false
+            }
+            val gpus = String(WhisperNative.gpus(), Charsets.UTF_8)
+            if (prefs.whisperGpu && gpus.isNotEmpty()) {
+                prefs.whisperGpuAttempt = true
+                val h = WhisperNative.init(path, true)
+                if (h != 0L) {
+                    val warm = WhisperNative.transcribe(h, FloatArray(SAMPLE_RATE), "uk", 4)
+                    prefs.whisperGpuAttempt = false
+                    return@withContext WhisperEngine(h, "GPU (Vulkan: $gpus)").also { warm.size }
+                }
+                prefs.whisperGpuAttempt = false
+            }
+            val h = WhisperNative.init(path, false)
             check(h != 0L) { "Whisper model failed to load" }
-            WhisperEngine(h)
+            WhisperEngine(h, if (gpus.isEmpty()) "CPU (no GPU found)" else "CPU")
         }
     }
 }
@@ -309,7 +330,7 @@ enum class SpeechModel(val title: String, val url: String, val file: String, val
 }
 
 /** Downloads big model files with Android's download manager (resumable, shows a notification). */
-class ModelFiles(private val context: Context) {
+class ModelFiles(val context: Context) {
     private val dm = context.getSystemService(DownloadManager::class.java)
     private val sp = context.getSharedPreferences("klik_models", Context.MODE_PRIVATE)
 

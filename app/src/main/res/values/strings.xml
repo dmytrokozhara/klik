@@ -114,4 +114,6 @@
     <string name="update_latest">You have the latest version</string>
     <string name="update_checking">Checking for updates…</string>
     <string name="update_offline">Couldn\'t check for updates</string>
+    <string name="voice_whisper_gpu">Whisper on the GPU</string>
+    <string name="voice_whisper_gpu_summary">Faster, through Vulkan. Switches itself off if the GPU fails.</string>
 </resources>

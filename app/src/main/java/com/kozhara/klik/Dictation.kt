@@ -319,7 +319,7 @@ class Dictation(
         val model = choice.model
         val e = when {
             model == null -> GeminiCloudEngine(prefs.geminiKey.trim(), prefs.geminiModel.trim())
-            model == SpeechModel.WHISPER_TURBO -> WhisperEngine.load(files.file(model).path)
+            model == SpeechModel.WHISPER_TURBO -> WhisperEngine.load(files.file(model).path, prefs)
             else -> GemmaEngine.load(files.file(model).path)
         }
         engine = e
