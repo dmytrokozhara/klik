@@ -26,6 +26,11 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # The NDK and CMake build whisper.cpp; install them up front (Gradle can't write to the runner's SDK).
+      - name: Install NDK and CMake
+        run: |
+          yes | sudo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" "cmake;3.22.1" > /dev/null
+
       - name: Build release APK
         run: |
           chmod +x gradlew
