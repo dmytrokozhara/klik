@@ -104,4 +104,14 @@
     <string name="dict_undo_spoken">↩ As spoken</string>
     <string name="dict_undo_original">↩ Original</string>
     <string name="dict_text_changed">The text in the field changed, so it was left as is</string>
+    <string name="update_available">Update available: %1$s</string>
+    <string name="update_downloading">Downloading update… %1$d%%</string>
+    <string name="update_ready">Update downloaded</string>
+    <string name="update_failed">Update download failed</string>
+    <string name="update_current">You have %1$s</string>
+    <string name="update_button">Update</string>
+    <string name="update_install">Install</string>
+    <string name="update_latest">You have the latest version</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_offline">Couldn\'t check for updates</string>
 </resources>

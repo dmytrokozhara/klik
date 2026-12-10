@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -128,6 +129,7 @@ private fun MainScreen(
     var test by remember { mutableStateOf("") }
 
     SettingsPage(stringResource(R.string.settings_main_title), onBack = close) {
+        UpdateSection()
         if (!enabled || !selected) {
             GroupLabel(stringResource(R.string.setup_label))
             Group(
@@ -362,5 +364,66 @@ private fun AboutScreen(back: () -> Unit) {
             },
             { shape -> SettingsRow(shape, stringResource(R.string.settings_license), subtitle = "Apache-2.0") },
         )
+        UpdateSection(alwaysShow = true)
     }
+}
+
+/**
+ * "Update available → Update": downloads the newest build from GitHub and opens Android's
+ * installer as soon as it's downloaded. With [alwaysShow], also says when Klik is up to date.
+ */
+@Composable
+private fun UpdateSection(alwaysShow: Boolean = false) {
+    val context = LocalContext.current
+    val updater = remember { Updater(context) }
+    var latest by remember { mutableStateOf<Updater.Release?>(null) }
+    var checked by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(updater.progress()) }
+    var installStarted by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        latest = updater.latest()
+        checked = true
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            progress = updater.progress()
+            if (progress == 100 && !installStarted) {
+                installStarted = true
+                updater.install()
+            }
+            delay(700)
+        }
+    }
+
+    val release = latest
+    val available = release != null && release.build > updater.currentBuild
+    if (!available && progress == null && !alwaysShow) return
+
+    val p = progress
+    val title = when {
+        p == 100 -> stringResource(R.string.update_ready)
+        p != null && p >= 0 -> stringResource(R.string.update_downloading, p)
+        p == -1 -> stringResource(R.string.update_failed)
+        available -> stringResource(R.string.update_available, release!!.name)
+        !checked -> stringResource(R.string.update_checking)
+        release == null -> stringResource(R.string.update_offline)
+        else -> stringResource(R.string.update_latest)
+    }
+    Group({ shape ->
+        SettingsRow(
+            shape, title, icon = R.drawable.ic_download,
+            subtitle = stringResource(R.string.update_current, updater.currentName),
+            trailing = {
+                when {
+                    p == 100 -> FilledTonalButton(onClick = { updater.install() }) { Text(stringResource(R.string.update_install)) }
+                    available && (p == null || p == -1) -> FilledTonalButton(onClick = {
+                        installStarted = false
+                        updater.download(release!!)
+                        progress = 0
+                    }) { Text(stringResource(R.string.update_button)) }
+                }
+            },
+        )
+    })
 }

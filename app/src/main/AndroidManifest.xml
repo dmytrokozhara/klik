@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Dictation. The recording stays on the phone unless you run the cloud test. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Update Klik from its GitHub releases (Android still asks you to confirm every install). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="false"

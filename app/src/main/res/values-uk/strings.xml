@@ -102,4 +102,14 @@
     <string name="dict_undo_spoken">↩ Як сказано</string>
     <string name="dict_undo_original">↩ Оригінал</string>
     <string name="dict_text_changed">Текст у полі змінився, тож я його не чіпав</string>
+    <string name="update_available">Є оновлення: %1$s</string>
+    <string name="update_downloading">Завантажую оновлення… %1$d%%</string>
+    <string name="update_ready">Оновлення завантажено</string>
+    <string name="update_failed">Не вдалося завантажити оновлення</string>
+    <string name="update_current">У вас %1$s</string>
+    <string name="update_button">Оновити</string>
+    <string name="update_install">Встановити</string>
+    <string name="update_latest">У вас найновіша версія</string>
+    <string name="update_checking">Перевіряю оновлення…</string>
+    <string name="update_offline">Не вдалося перевірити оновлення</string>
 </resources>

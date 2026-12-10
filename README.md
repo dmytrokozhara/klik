@@ -43,6 +43,8 @@ Stock keyboards keep "fixing" what you type and get glitchy with every update. K
 3. Tap **Open keyboard settings** and turn Klik on.
 4. Tap **Choose keyboard** and pick Klik.
 
+Updates: open Klik; when a new build is out, the top of the settings says **Update available → Update**. Klik downloads it from this repository's releases and opens Android's installer (allow Klik to install apps the first time).
+
 Tips: switch language with Android's own language button (bottom right, under the keyboard) or long-press the space bar. Hide the keyboard with Android's button bottom left. Double-tap Shift for Caps Lock.
 
 ## Add a language
