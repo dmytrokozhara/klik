@@ -198,8 +198,15 @@ class WhisperEngine private constructor(private val handle: Long) : SpeechEngine
     }
 }
 
-/** Gemma 4 with audio input through LiteRT-LM, fully offline. */
-class GemmaEngine private constructor(private val engine: Engine) : SpeechEngine {
+/**
+ * Gemma 4 with audio input through LiteRT-LM, fully offline.
+ * [backend] says where it actually runs; [gpuError] says why the GPU was not used, if it wasn't.
+ */
+class GemmaEngine private constructor(
+    private val engine: Engine,
+    val backend: String,
+    val gpuError: String?,
+) : SpeechEngine {
     override suspend fun transcribe(pcm: ShortArray): String = withContext(Dispatchers.Default) {
         engine.createConversation().use { conversation ->
             conversation.sendMessage(
@@ -217,16 +224,18 @@ class GemmaEngine private constructor(private val engine: Engine) : SpeechEngine
     override fun close() = engine.close()
 
     companion object {
-        /** Tries the GPU first, then the CPU. */
+        /** Tries the GPU first, then the CPU, and remembers which one worked. */
         suspend fun load(path: String): GemmaEngine = withContext(Dispatchers.Default) {
             val gpu = runCatching {
                 Engine(EngineConfig(modelPath = path, backend = Backend.GPU(), audioBackend = Backend.CPU()))
                     .also { it.initialize() }
             }
-            val engine = gpu.getOrNull()
-                ?: Engine(EngineConfig(modelPath = path, backend = Backend.CPU(), audioBackend = Backend.CPU()))
-                    .also { it.initialize() }
-            GemmaEngine(engine)
+            gpu.getOrNull()?.let { return@withContext GemmaEngine(it, "GPU", null) }
+            val why = gpu.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
+            android.util.Log.w("Klik", "Gemma: GPU backend failed, using CPU: $why")
+            val cpu = Engine(EngineConfig(modelPath = path, backend = Backend.CPU(), audioBackend = Backend.CPU()))
+                .also { it.initialize() }
+            GemmaEngine(cpu, "CPU", why)
         }
     }
 }
@@ -294,8 +303,8 @@ enum class SpeechModel(val title: String, val url: String, val file: String, val
     ),
     GEMMA_E4B(
         "Gemma 4 E4B",
-        "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm",
-        "gemma-4-E4B-it.litertlm", 3654,
+        "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-gpu.litertlm",
+        "gemma-4-E4B-it-gpu.litertlm", 3700,
     ),
 }
 

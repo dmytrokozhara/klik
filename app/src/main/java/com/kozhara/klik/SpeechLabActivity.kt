@@ -251,6 +251,12 @@ private suspend fun recognise(r: EngineRun, pcm: ShortArray, files: ModelFiles, 
         return
     }
     val loadSec = (System.currentTimeMillis() - t0) / 1000.0
+    // Where did it run? For Gemma: GPU, or CPU with the reason the GPU failed. Whisper runs on the CPU.
+    val where = when (engine) {
+        is GemmaEngine -> if (engine.gpuError == null) "on GPU" else "on CPU (GPU failed: ${engine.gpuError.take(120)})"
+        is WhisperEngine -> "on CPU"
+        else -> "in the cloud"
+    }
     val t1 = System.currentTimeMillis()
     val pieces = mutableListOf<String>()
     try {
@@ -261,8 +267,8 @@ private suspend fun recognise(r: EngineRun, pcm: ShortArray, files: ModelFiles, 
         }
         val workSec = (System.currentTimeMillis() - t1) / 1000.0
         val factor = workSec / audioSec
-        r.status = "Loaded in %.1f s. Recognised %s of speech in %.1f s (×%.2f: %s). %d parts.".format(
-            loadSec, fmt(audioSec), workSec, factor,
+        r.status = "Ran %s. Loaded in %.1f s. Recognised %s of speech in %.1f s (×%.2f: %s). %d parts.".format(
+            where, loadSec, fmt(audioSec), workSec, factor,
             if (factor < 1) "faster than you speak" else "slower than you speak",
             chunks.size,
         )
