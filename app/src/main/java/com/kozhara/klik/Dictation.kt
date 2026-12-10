@@ -17,6 +17,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Which recogniser dictation uses. Offline ones need their model downloaded once. */
@@ -299,11 +301,19 @@ class Dictation(
         return true
     }
 
+    /** Loads the recogniser ahead of time (when the keyboard starts), if its model is there. */
+    fun preload() {
+        if (problem() != null) return
+        scope.launch { runCatching { loadEngine() } }
+    }
+
+    private val loadLock = Mutex()
+
     /** Keeps the recogniser loaded between dictations, so the next one starts at once. */
-    private suspend fun loadEngine(): SpeechEngine {
+    private suspend fun loadEngine(): SpeechEngine = loadLock.withLock {
         val choice = SpeechChoice.of(prefs.speechEngine)
         val key = choice.key + "|" + prefs.geminiModel
-        engine?.let { if (engineKey == key) return it }
+        engine?.let { if (engineKey == key) return@withLock it }
         withContext(Dispatchers.Default) { engine?.close() }
         engine = null
         val model = choice.model
@@ -314,7 +324,7 @@ class Dictation(
         }
         engine = e
         engineKey = key
-        return e
+        e
     }
 
     companion object {

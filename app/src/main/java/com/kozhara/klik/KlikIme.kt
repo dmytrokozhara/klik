@@ -16,6 +16,7 @@ import android.view.inputmethod.InputMethodSubtype
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.ComposeView
@@ -77,6 +78,11 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         clipboard = getSystemService(ClipboardManager::class.java)
         clipboard.addPrimaryClipChangedListener(clipListener)
         dictation = Dictation(this, lifecycleScope, prefs, state.dictation) { currentInputConnection }
+        // Load the speech model in the background, so the first dictation starts writing at once.
+        lifecycleScope.launch {
+            delay(1500)
+            dictation.preload()
+        }
         EmojiData.recent(this)
     }
 
@@ -92,7 +98,9 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             .mapNotNull { it.getExtraValueOf("layout") }
             .filter { it in all }
             .distinct()
-        return enabled.ifEmpty { listOf("uk", "en").filter { it in all } }
+        // With fewer than two languages turned on in Android, still offer Ukrainian and English,
+        // so a long press on space always has somewhere to go.
+        return if (enabled.size >= 2) enabled else (enabled + listOf("uk", "en")).distinct().filter { it in all }
     }
 
     override fun onCreateInputView(): View {
@@ -134,7 +142,6 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         state.selectedClip = null
         state.editingClip = null
         if (System.currentTimeMillis() - freshAt > FRESH_MS) state.freshClip = null
-        applySubtype(getSystemService(InputMethodManager::class.java).currentInputMethodSubtype)
         updateAutoShift()
     }
 

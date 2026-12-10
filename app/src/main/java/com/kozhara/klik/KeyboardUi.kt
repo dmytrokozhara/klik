@@ -271,8 +271,16 @@ private fun RowScope.DictationBar(d: DictationState, listener: KeyboardListener)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
     ) {
-        if (d.phase == DictationPhase.PROCESSING) {
-            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = accent)
+        if (d.phase == DictationPhase.PROCESSING || d.status.isNotEmpty()) {
+            // Loading the model, finishing, tidying up: say so instead of just showing a wave.
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = accent)
+            if (d.status.isNotEmpty()) {
+                Text(
+                    d.status, fontSize = 12.sp, color = colors.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
         } else {
             d.levels.forEach { l ->
                 Box(
