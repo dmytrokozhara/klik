@@ -21,8 +21,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Which recogniser dictation uses. Offline ones need their model downloaded once. */
-enum class SpeechChoice(val key: String, val model: SpeechModel?) {
+/**
+ * Which recogniser dictation uses. Offline ones need their model downloaded once.
+ * HYBRID: Gemma E2B on the GPU types a fast draft, Whisper on the CPU then quietly replaces it
+ * with its more accurate text, a stretch at a time.
+ */
+enum class SpeechChoice(val key: String, val model: SpeechModel?, val refiner: SpeechModel? = null) {
+    HYBRID("hybrid", SpeechModel.GEMMA_E2B, SpeechModel.WHISPER_TURBO),
     WHISPER("whisper", SpeechModel.WHISPER_TURBO),
     GEMMA_E2B("gemma_e2b", SpeechModel.GEMMA_E2B),
     GEMMA_E4B("gemma_e4b", SpeechModel.GEMMA_E4B),
@@ -50,7 +55,12 @@ class DictationState {
     var preview by mutableStateOf("")
     var status by mutableStateOf("")
     var undo by mutableStateOf<DictationUndo?>(null)
+    /** Hybrid: how many seconds of speech Whisper still has to check (0 = caught up). */
+    var refining by mutableStateOf(0)
 }
+
+/** A stretch of speech [from, to) in samples and the text it became. */
+private class Piece(val from: Int, val to: Int, var text: String, var refined: Boolean)
 
 enum class DictationProblem { MIC_PERMISSION, MODEL_MISSING, CLOUD_KEY_MISSING }
 
@@ -72,8 +82,8 @@ class Dictation(
 ) {
     private val recorder = PcmRecorder()
     private val files = ModelFiles(context)
-    private var engine: SpeechEngine? = null
-    private var engineKey: String? = null
+    /** Loaded recognisers by key, kept between dictations so the next one starts at once. */
+    private val engines = mutableMapOf<String, SpeechEngine>()
     private var session: Job? = null
     private var stop = CompletableDeferred<Unit>()
 
@@ -86,8 +96,10 @@ class Dictation(
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             return DictationProblem.MIC_PERMISSION
         }
-        val model = SpeechChoice.of(prefs.speechEngine).model
+        val choice = SpeechChoice.of(prefs.speechEngine)
+        val model = choice.model
         if (model != null && !files.isReady(model)) return DictationProblem.MODEL_MISSING
+        if (choice.refiner != null && !files.isReady(choice.refiner)) return DictationProblem.MODEL_MISSING
         if (model == null && prefs.geminiKey.isBlank()) return DictationProblem.CLOUD_KEY_MISSING
         return null
     }
@@ -101,7 +113,10 @@ class Dictation(
         ui.preview = ""
         ui.status = ""
         ui.undo = null
+        ui.refining = 0
         inserted.clear()
+        draft = ""
+        refineBroken = false
         val signal = CompletableDeferred<Unit>()
         stop = signal
         session = scope.launch {
@@ -139,9 +154,11 @@ class Dictation(
             replaceBeforeCursor(ic, inserted.toString(), "")
         }
         inserted.clear()
+        draft = ""
         ui.phase = DictationPhase.IDLE
         ui.preview = ""
         ui.status = ""
+        ui.refining = 0
     }
 
     fun undo() {
@@ -155,18 +172,23 @@ class Dictation(
 
     fun release() {
         cancel()
-        engine?.close()
-        engine = null
-        engineKey = null
+        engines.values.forEach { it.close() }
+        engines.clear()
     }
 
     // ---------------- session ----------------
 
+    /** The underlined draft currently shown after the committed text. */
+    private var draft = ""
+
     private suspend fun runSession(signal: CompletableDeferred<Unit>) = coroutineScope {
-        val loading = async { loadEngine() }
-        val finals = mutableListOf<String>()
+        val choice = SpeechChoice.of(prefs.speechEngine)
+        val loading = async { loadEngine(choice.key, choice.model) }
+        val refining = choice.refiner?.let { r -> async { loadEngine(r.name, r) } }
+        val pieces = mutableListOf<Piece>()
         var segStart = 0
         var lastInterim = 0L
+        var recorded = false
 
         val meter = launch {
             while (isActive) {
@@ -178,6 +200,10 @@ class Dictation(
             }
         }
 
+        // Hybrid: Whisper goes over the committed stretches behind the draft engine. It always
+        // looks at ~30 s at once, so it waits for ~20 s of speech and does them together.
+        val refiner = refining?.let { launch { refineLoop(pieces, it, { recorded }) } }
+
         while (!signal.isCompleted) {
             delay(120)
             if (!loading.isCompleted) continue
@@ -187,13 +213,14 @@ class Dictation(
             if (sec >= FINAL_AFTER_SEC) {
                 // Commit a finished stretch, cut at the quietest moment so no word is split.
                 val cut = withContext(Dispatchers.Default) { Audio.quietCut(window, 6.0, FINAL_AFTER_SEC) }
-                val text = e.transcribe(window.copyOf(cut))
+                val chunk = window.copyOf(cut)
+                val text = if (Audio.hasSpeech(chunk)) e.transcribe(chunk) else ""
+                addFinal(pieces, text, segStart, segStart + cut)
                 segStart += cut
-                addFinal(finals, text)
             } else if (sec >= 1.0 && System.currentTimeMillis() - lastInterim > INTERIM_EVERY_MS) {
-                val text = e.transcribe(window)
+                val text = if (Audio.hasSpeech(window)) e.transcribe(window) else ""
                 lastInterim = System.currentTimeMillis()
-                if (!signal.isCompleted) showInterim(finals, text)
+                if (!signal.isCompleted) showInterim(pieces, text)
             }
         }
 
@@ -202,39 +229,125 @@ class Dictation(
         ui.phase = DictationPhase.PROCESSING
         ui.status = context.getString(R.string.dict_finishing)
         val e = loading.await()
-        val rest = all.copyOfRange(segStart.coerceAtMost(all.size), all.size)
-        if (rest.size > SAMPLE_RATE / 3) {
+        if (all.size - segStart > SAMPLE_RATE / 3) {
             // If recognition fell behind, the rest can be long: keep pieces under the 30 s limit.
-            for (piece in withContext(Dispatchers.Default) { Audio.split(rest) }) addFinal(finals, e.transcribe(piece))
+            var at = segStart
+            for (piece in withContext(Dispatchers.Default) { Audio.split(all.copyOfRange(segStart, all.size)) }) {
+                addFinal(pieces, if (Audio.hasSpeech(piece)) e.transcribe(piece) else "", at, at + piece.size)
+                at += piece.size
+            }
         }
+        draft = ""
         input()?.finishComposingText()
+        recorded = true
 
+        if (refiner != null) {
+            ui.status = context.getString(R.string.dict_refining)
+            refiner.join()
+        }
+        ui.refining = 0
+
+        val finals = pieces.map { it.text }.filter { it.isNotBlank() }
         if (ui.translate) finishTranslate(finals) else finishPlain(finals)
         ui.preview = ""
-        if (ui.status == context.getString(R.string.dict_finishing) ||
-            ui.status == context.getString(R.string.dict_cleaning) ||
-            ui.status == context.getString(R.string.dict_translating)
+        if (ui.status in listOf(R.string.dict_finishing, R.string.dict_cleaning, R.string.dict_translating, R.string.dict_refining)
+                .map { context.getString(it) }
         ) ui.status = ""
         ui.phase = DictationPhase.IDLE
     }
 
-    private fun showInterim(finals: List<String>, text: String) {
+    private suspend fun refineLoop(pieces: MutableList<Piece>, loading: kotlinx.coroutines.Deferred<SpeechEngine>, recorded: () -> Boolean) {
+        val whisper = try {
+            loading.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            return // no Whisper: the draft simply stays
+        }
+        while (true) {
+            val first = pieces.indexOfFirst { !it.refined }
+            val done = recorded()
+            if (first < 0) {
+                ui.refining = 0
+                if (done) return
+                delay(200)
+                continue
+            }
+            ui.refining = ((pieces.last().to - pieces[first].from) / SAMPLE_RATE)
+            // Group pieces up to ~28 s (Whisper's window is 30 s).
+            var last = first
+            while (last + 1 < pieces.size && pieces[last + 1].to - pieces[first].from <= REFINE_MAX_SEC * SAMPLE_RATE) last++
+            val span = (pieces[last].to - pieces[first].from) / SAMPLE_RATE.toDouble()
+            val full = last + 1 < pieces.size || span >= REFINE_AFTER_SEC
+            if (!full && !done) {
+                delay(200)
+                continue
+            }
+            val group = pieces.subList(first, last + 1).toList()
+            val draftText = group.joinToString(" ") { it.text }.trim()
+            val better = if (draftText.isEmpty()) "" else {
+                // Nothing was heard by the draft engine: don't let Whisper invent words in silence.
+                whisper.transcribe(recorder.range(group.first().from, group.last().to)).trim()
+            }
+            // The list may have grown meanwhile, but never shrinks before [first]: replace in place.
+            val merged = Piece(group.first().from, group.last().to, better.ifEmpty { draftText }, true)
+            val before = committedText(pieces)
+            repeat(group.size) { pieces.removeAt(first) }
+            pieces.add(first, merged)
+            applyRefined(pieces, before)
+        }
+    }
+
+    private fun committedText(pieces: List<Piece>) =
+        pieces.filter { it.text.isNotBlank() }.joinToString("") { it.text.trim() + " " }
+
+    /** Puts the refined text into the field (or the translate preview) in place of the draft. */
+    private fun applyRefined(pieces: List<Piece>, before: String) {
+        val after = committedText(pieces)
         if (ui.translate) {
-            ui.preview = (finals + text).joinToString(" ").trim()
+            ui.preview = (after + draft).trim()
+            return
+        }
+        if (after == before || refineBroken) return
+        val ic = input() ?: return
+        val same = before.commonPrefixWith(after).length
+        val old = before.substring(same)
+        val new = after.substring(same)
+        ic.beginBatchEdit()
+        if (draft.isNotEmpty()) ic.setComposingText("", 1)
+        val ok = replaceBeforeCursor(ic, old, new, batch = false) || (old.isEmpty() && run { ic.commitText(new, 1); true })
+        if (draft.isNotEmpty()) ic.setComposingText(draft, 1)
+        ic.endBatchEdit()
+        if (ok) {
+            inserted.setLength(0)
+            inserted.append(after)
+        } else {
+            // The person edited the text meanwhile: leave the field alone from now on.
+            refineBroken = true
+        }
+    }
+
+    private var refineBroken = false
+
+    private fun showInterim(pieces: List<Piece>, text: String) {
+        draft = text
+        if (ui.translate) {
+            ui.preview = (committedText(pieces) + text).trim()
         } else {
             input()?.setComposingText(text, 1)
         }
     }
 
-    private fun addFinal(finals: MutableList<String>, text: String) {
+    private fun addFinal(pieces: MutableList<Piece>, text: String, from: Int, to: Int) {
         val t = text.trim()
+        pieces += Piece(from, to, t, refined = false)
+        draft = ""
         if (t.isEmpty()) {
             if (!ui.translate) input()?.setComposingText("", 1)
             return
         }
-        finals += t
         if (ui.translate) {
-            ui.preview = finals.joinToString(" ")
+            ui.preview = committedText(pieces).trim()
         } else {
             val piece = "$t "
             input()?.commitText(piece, 1)
@@ -290,40 +403,42 @@ class Dictation(
     }
 
     /** Replaces [old] right before the cursor with [new]; false if the field no longer ends with it. */
-    private fun replaceBeforeCursor(ic: InputConnection, old: String, new: String): Boolean {
+    private fun replaceBeforeCursor(ic: InputConnection, old: String, new: String, batch: Boolean = true): Boolean {
         if (old.isEmpty()) return false
         val before = ic.getTextBeforeCursor(old.length, 0)?.toString() ?: return false
         if (before != old) return false
-        ic.beginBatchEdit()
+        if (batch) ic.beginBatchEdit()
         ic.deleteSurroundingText(old.length, 0)
         if (new.isNotEmpty()) ic.commitText(new, 1)
-        ic.endBatchEdit()
+        if (batch) ic.endBatchEdit()
         return true
     }
 
-    /** Loads the recogniser ahead of time (when the keyboard starts), if its model is there. */
+    /** Loads the recognisers ahead of time (when the keyboard starts), if their models are there. */
     fun preload() {
         if (problem() != null) return
-        scope.launch { runCatching { loadEngine() } }
+        val choice = SpeechChoice.of(prefs.speechEngine)
+        scope.launch {
+            runCatching { loadEngine(choice.key, choice.model) }
+            choice.refiner?.let { r -> runCatching { loadEngine(r.name, r) } }
+        }
     }
 
     private val loadLock = Mutex()
 
-    /** Keeps the recogniser loaded between dictations, so the next one starts at once. */
-    private suspend fun loadEngine(): SpeechEngine = loadLock.withLock {
+    /** Loads (or reuses) a recogniser; ones the current choice no longer needs are closed. */
+    private suspend fun loadEngine(key: String, model: SpeechModel?): SpeechEngine = loadLock.withLock {
         val choice = SpeechChoice.of(prefs.speechEngine)
-        val key = choice.key + "|" + prefs.geminiModel
-        engine?.let { if (engineKey == key) return@withLock it }
-        withContext(Dispatchers.Default) { engine?.close() }
-        engine = null
-        val model = choice.model
+        val fullKey = if (model == null) key + "|" + prefs.geminiModel else model.name
+        val wanted = setOfNotNull(choice.model?.name ?: (choice.key + "|" + prefs.geminiModel), choice.refiner?.name, fullKey)
+        for (k in engines.keys.toList()) if (k !in wanted) withContext(Dispatchers.Default) { engines.remove(k)?.close() }
+        engines[fullKey]?.let { return@withLock it }
         val e = when {
             model == null -> GeminiCloudEngine(prefs.geminiKey.trim(), prefs.geminiModel.trim())
             model == SpeechModel.WHISPER_TURBO -> WhisperEngine.load(files.file(model).path, prefs)
             else -> GemmaEngine.load(files.file(model).path)
         }
-        engine = e
-        engineKey = key
+        engines[fullKey] = e
         e
     }
 
@@ -333,5 +448,9 @@ class Dictation(
 
         /** How often the draft in the field is refreshed. */
         private const val INTERIM_EVERY_MS = 900L
+
+        /** Hybrid: Whisper waits for this much speech before checking it (its window is 30 s anyway). */
+        private const val REFINE_AFTER_SEC = 20.0
+        private const val REFINE_MAX_SEC = 28
     }
 }

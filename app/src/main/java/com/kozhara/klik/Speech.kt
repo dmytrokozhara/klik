@@ -79,6 +79,11 @@ class PcmRecorder {
     /** Samples from [from] up to what has been recorded so far. */
     fun slice(from: Int): ShortArray = synchronized(lock) { data.copyOfRange(from.coerceAtMost(size), size) }
 
+    /** Samples [from, to) of the current (or last) recording. */
+    fun range(from: Int, to: Int): ShortArray = synchronized(lock) {
+        data.copyOfRange(from.coerceIn(0, size), to.coerceIn(0, size))
+    }
+
     /** Stops and returns the whole recording. */
     fun stop(): ShortArray {
         val rec = record ?: return ShortArray(0)
@@ -91,7 +96,55 @@ class PcmRecorder {
     }
 }
 
+/**
+ * Recognisers sometimes "say" things nobody said: Gemma (a chat model) can echo its own
+ * instruction or label its answer, and Whisper invents stock phrases from video subtitles on
+ * silence ("Дякую за перегляд", "Субтитри…"). These are removed sentence by sentence.
+ */
+object Transcript {
+    private val leaks = listOf(
+        // our own instructions to the models
+        "transcribe", "transcription", "speech segment", "only output", "no newlines", "ukrainian text",
+        "dictated text", "reply with", "corrected text", "the following", "output only",
+        "ось транскрипц", "ось розшифров", "speech in ukrainian",
+        // Whisper's subtitle hallucinations
+        "дякую за перегляд", "дякуємо за перегляд", "субтитри зроб", "субтитри створ", "субтитрував",
+        "редактор субтитрів", "підписуйтесь на канал", "підписуйтеся на канал", "ставте лайк",
+        "продовження наступн", "amara.org", "dimatorzok",
+        "thanks for watching", "thank you for watching", "subtitles by",
+    )
+
+    fun clean(raw: String): String {
+        var t = raw.replace('\n', ' ').replace(Regex("\\s+"), " ").trim()
+        // Labels and wrapping quotes: "Transcription: «…»", "Текст: …"
+        t = t.replace(Regex("^(?i)(transcription|transcript|text|текст|транскрипція)\\s*:\\s*"), "")
+        t = t.trim().removeSurrounding("\"").removeSurrounding("«", "»").trim()
+        // Bracketed sound notes: [музика], (тиша), *noise*
+        t = t.replace(Regex("[\\[(*][^\\])*]{0,40}[\\])*]"), " ").replace(Regex("\\s+"), " ").trim()
+        val sentences = t.split(Regex("(?<=[.!?…])\\s+"))
+        return sentences.filterNot { s -> val l = s.lowercase(); leaks.any { it in l } }.joinToString(" ").trim()
+    }
+}
+
 object Audio {
+    /**
+     * True if [pcm] has at least ~0.3 s of something louder than its own background noise.
+     * Silence and room noise are never sent to a recogniser, which is when they invent text.
+     */
+    fun hasSpeech(pcm: ShortArray): Boolean {
+        val frame = SAMPLE_RATE * 30 / 1000
+        val n = pcm.size / frame
+        if (n < 10) return false
+        val rms = DoubleArray(n) { f ->
+            var sum = 0.0
+            for (i in f * frame until (f + 1) * frame) sum += pcm[i] * pcm[i].toDouble()
+            sqrt(sum / frame)
+        }
+        val floor = rms.sorted()[n / 5]
+        val threshold = maxOf(350.0, floor * 2.5)
+        return rms.count { it > threshold } >= 10
+    }
+
     /**
      * Splits a long recording into pieces of at most [maxSec], cutting at the quietest
      * moment (a breath or pause) between [minSec] and [maxSec], so words are not cut in half.
@@ -185,7 +238,7 @@ class WhisperEngine private constructor(private val handle: Long, val backend: S
     private val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(4, 8)
 
     override suspend fun transcribe(pcm: ShortArray): String = withContext(Dispatchers.Default) {
-        String(WhisperNative.transcribe(handle, Audio.toFloat(pcm), "uk", threads), Charsets.UTF_8).trim()
+        Transcript.clean(String(WhisperNative.transcribe(handle, Audio.toFloat(pcm), "uk", threads), Charsets.UTF_8))
     }
 
     override fun close() = WhisperNative.free(handle)
@@ -238,7 +291,7 @@ class GemmaEngine private constructor(
                             "Only output the transcription, with no newlines."
                     ),
                 )
-            ).toString().trim()
+            ).toString().let(Transcript::clean)
         }
     }
 
@@ -300,7 +353,7 @@ class GeminiCloudEngine(private val apiKey: String, private val model: String) :
             check(code in 200..299) { "Gemini HTTP $code: ${text.take(300)}" }
             val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0)
                 .getJSONObject("content").getJSONArray("parts")
-            (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }.trim()
+            Transcript.clean((0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") })
         } finally {
             conn.disconnect()
         }

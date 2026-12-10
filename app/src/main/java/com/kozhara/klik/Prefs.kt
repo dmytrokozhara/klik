@@ -31,7 +31,7 @@ class Prefs(context: Context) {
 
     /** Recogniser for dictation, see [SpeechChoice]. */
     var speechEngine: String
-        get() = sp.getString(KEY_SPEECH, SpeechChoice.GEMMA_E2B.key).orEmpty()
+        get() = sp.getString(KEY_SPEECH, SpeechChoice.HYBRID.key).orEmpty()
         set(value) = sp.edit().putString(KEY_SPEECH, value).apply()
 
     /** Clean-up after dictation: "full", "fast" (Gemini Nano variants) or "off". */

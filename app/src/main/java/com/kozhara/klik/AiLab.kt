@@ -184,6 +184,11 @@ private suspend fun test(s: ModelSlot, text: String) {
 
 /** Light clean-up of dictated text with the on-device Gemini Nano (Full or Fast). */
 object Nano {
+    private val PROMPT_ECHO = listOf(
+        "dictated text", "reply with", "corrected text", "do not add", "fix spelling", "keep the original",
+        "split it into", "keep the meaning", "here is", "here's",
+    )
+
     private var full: GenerativeModel? = null
     private var fast: GenerativeModel? = null
 
@@ -228,7 +233,11 @@ object Nano {
         val m = model(useFull)
         val cleaned = mutableListOf<String>()
         for (g in groups) {
-            cleaned += m.generateContent(prompt(g.toString())).candidates.firstOrNull()?.text.orEmpty().trim()
+            val out = m.generateContent(prompt(g.toString())).candidates.firstOrNull()?.text.orEmpty().trim()
+                .replace(Regex("^(?i)(text|corrected text|translation|english|текст)\\s*:\\s*"), "").trim()
+            // If the model echoed its instruction or answered something else, keep the input as is.
+            val echoed = PROMPT_ECHO.any { it in out.lowercase() && it !in g.toString().lowercase() }
+            cleaned += if (out.isEmpty() || echoed) g.toString() else out
         }
         return cleaned.joinToString("\n\n")
     }

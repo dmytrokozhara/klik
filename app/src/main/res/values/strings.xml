@@ -116,4 +116,6 @@
     <string name="update_offline">Couldn\'t check for updates</string>
     <string name="voice_whisper_gpu">Whisper on the GPU</string>
     <string name="voice_whisper_gpu_summary">Experimental, through Vulkan. On the Pixel 11 Pro it turned out much slower than the CPU.</string>
+    <string name="dict_refining">Whisper is checking the text…</string>
+    <string name="voice_hybrid_hint">Gemma types instantly on the GPU, Whisper then replaces it with more accurate text.</string>
 </resources>

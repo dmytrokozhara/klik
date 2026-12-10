@@ -208,6 +208,7 @@ private fun openLanguageSettings(context: android.content.Context) {
 }
 
 private fun speechLabel(choice: SpeechChoice) = when (choice) {
+    SpeechChoice.HYBRID -> "Gemma E2B + Whisper · offline"
     SpeechChoice.WHISPER -> "Whisper large-v3-turbo · offline"
     SpeechChoice.GEMMA_E2B -> "Gemma 4 E2B · offline"
     SpeechChoice.GEMMA_E4B -> "Gemma 4 E4B · offline"
@@ -263,6 +264,7 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
     val keyMissing = stringResource(R.string.voice_key_missing)
     val keySaved = stringResource(R.string.voice_key_saved)
     val downloadLabel = stringResource(R.string.voice_download)
+    val hybridHint = stringResource(R.string.voice_hybrid_hint)
 
     SettingsPage(stringResource(R.string.voice_title), back) {
         if (!micAllowed) {
@@ -274,19 +276,23 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
         GroupLabel(stringResource(R.string.voice_engine))
         val engineRows: List<RowFn> = SpeechChoice.entries.map { choice ->
             val r: RowFn = { shape ->
-                val model = choice.model
-                val status = if (model == null) {
+                val models = listOfNotNull(choice.model, choice.refiner)
+                val missing = models.firstOrNull { statuses[it] == "not downloaded" || statuses[it] == "download failed" }
+                val status = if (models.isEmpty()) {
                     if (geminiKey.isBlank()) keyMissing else keySaved
                 } else {
-                    "${model.sizeMb} MB · " + (statuses[model] ?: "…")
+                    val size = "${models.sumOf { it.sizeMb }} MB · "
+                    val states = models.map { statuses[it] ?: "…" }.distinct()
+                    size + (states.singleOrNull() ?: models.joinToString(", ") { it.title + ": " + (statuses[it] ?: "…") }) +
+                        (if (choice == SpeechChoice.HYBRID) "\n" + hybridHint else "")
                 }
                 SettingsRow(
                     shape, speechLabel(choice),
                     subtitle = status,
                     onClick = { engine = choice.key; prefs.speechEngine = choice.key },
                     trailing = {
-                        if (model != null && (statuses[model] == "not downloaded" || statuses[model] == "download failed")) {
-                            IconButton(onClick = { files.download(model) }) {
+                        if (missing != null) {
+                            IconButton(onClick = { models.forEach { m -> if (statuses[m] == "not downloaded" || statuses[m] == "download failed") files.download(m) } }) {
                                 Icon(painterResource(R.drawable.ic_download), downloadLabel, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
                             }
                         }
