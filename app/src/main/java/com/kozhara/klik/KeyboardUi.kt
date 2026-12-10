@@ -54,6 +54,8 @@ internal val PANEL_HEIGHT = ROW_HEIGHT * 4
 internal val TOOLBAR_HEIGHT = 44.dp
 private val SYSTEM_BAR_HEIGHT = 48.dp
 private const val LONG_PRESS_MS = 350L
+/** Shorter hold on space to switch language: fast typists should not have to wait. */
+private const val SPACE_LONG_PRESS_MS = 250L
 private const val REPEAT_DELAY_MS = 400L
 private const val REPEAT_INTERVAL_MS = 50L
 
@@ -282,7 +284,7 @@ private fun KeyCell(
                                 }
                             }
                             hasLongAction(k) -> launch {
-                                delay(LONG_PRESS_MS)
+                                delay(if (k.type == KeyType.SPACE) SPACE_LONG_PRESS_MS else LONG_PRESS_MS)
                                 longFired = true
                                 listener.onKey(k, true)
                             }

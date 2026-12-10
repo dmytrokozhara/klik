@@ -50,8 +50,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest klik.apk \
-            --title "Klik 0.1.${{ github.run_number }} (latest build)" \
-            --notes "Automatic build of commit ${{ github.sha }}. Download klik.apk below and install it on your phone." \
-            --target "${{ github.sha }}" \
-            --latest
+          sleep 5
+          # GitHub sometimes needs a moment after deleting the tag; retry a few times.
+          for i in 1 2 3 4; do
+            gh release create latest klik.apk \
+              --title "Klik 0.1.${{ github.run_number }} (latest build)" \
+              --notes "Automatic build of commit ${{ github.sha }}. Download klik.apk below and install it on your phone." \
+              --target "${{ github.sha }}" \
+              --latest && exit 0
+            sleep 15
+          done
+          exit 1
