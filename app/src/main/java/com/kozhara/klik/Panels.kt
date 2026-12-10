@@ -376,7 +376,9 @@ fun EmojiPanel(state: KeyboardState, listener: KeyboardListener, modifier: Modif
     val groups by produceState<List<EmojiGroup>>(emptyList()) {
         value = withContext(Dispatchers.Default) { EmojiData.groups(context) }
     }
-    val recent = EmojiData.recent(context)
+    // Two rows of recent emoji, frozen while the panel is open: tapping one doesn't move it,
+    // so the same emoji can be tapped again and again. The new order shows next time.
+    val recent = remember { EmojiData.recent(context).take(RECENT_SHOWN) }
     val grid = rememberLazyGridState()
     var alternates by remember { mutableStateOf<List<String>?>(null) }
 
@@ -438,24 +440,37 @@ fun EmojiPanel(state: KeyboardState, listener: KeyboardListener, modifier: Modif
                 items(g.items) { variants -> EmojiCell(variants.first(), variants.drop(1), listener) { alternates = it } }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { listener.onToolbar(ToolbarAction.KEYBOARD) }
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(state.letters.abcLabel, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+        // Lined up with the keyboard's bottom row: ABC covers "?123 , ☺" (the thumb returns to
+        // where it opened the emoji), space sits where space is, ⌫ covers ". ↵".
+        val colors = MaterialTheme.colorScheme
+        Row(Modifier.fillMaxWidth().height(ROW_HEIGHT)) {
+            EmojiBarKey(Modifier.weight(3.5f), colors.surfaceContainerHigh, { listener.onToolbar(ToolbarAction.KEYBOARD) }) {
+                Text(state.letters.abcLabel, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
             }
-            Spacer(Modifier.weight(1f))
-            ToolbarButton(R.drawable.ic_backspace, R.string.key_delete) { listener.onToolbar(ToolbarAction.DELETE) }
+            EmojiBarKey(Modifier.weight(6f), colors.surfaceContainerHighest, {
+                listener.onPress()
+                listener.onKey(Key(KeyType.SPACE), false)
+            }) {}
+            EmojiBarKey(Modifier.weight(2.5f), colors.surfaceContainerHigh, { listener.onToolbar(ToolbarAction.DELETE) }) {
+                Icon(painterResource(R.drawable.ic_backspace), stringResource(R.string.key_delete), tint = colors.onSurface, modifier = Modifier.size(24.dp))
+            }
         }
     }
+}
+
+private const val RECENT_SHOWN = 16
+
+@Composable
+private fun EmojiBarKey(modifier: Modifier, color: Color, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier
+            .fillMaxHeight()
+            .padding(horizontal = 3.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(color)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

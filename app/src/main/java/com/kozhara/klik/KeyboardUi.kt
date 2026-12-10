@@ -112,7 +112,7 @@ fun Keyboard(state: KeyboardState, store: ClipStore, listener: KeyboardListener)
             Panel.KEYS -> KeyRows(state, listener)
             Panel.CLIPBOARD -> ClipboardPanel(state, store, listener, Modifier.height(PANEL_HEIGHT))
             Panel.SAVED -> SavedPanel(state, store, listener, Modifier.height(PANEL_HEIGHT))
-            Panel.EMOJI -> EmojiPanel(state, listener, Modifier.height(PANEL_HEIGHT))
+            Panel.EMOJI -> EmojiPanel(state, listener, Modifier.height(PANEL_HEIGHT + ROW_HEIGHT / 2))
         }
         // Android draws its own bar here: hide keyboard on the left, language on the right.
         // The reported inset only covers the gesture handle, so keep the bar's full height free.
