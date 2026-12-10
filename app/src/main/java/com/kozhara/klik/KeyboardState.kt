@@ -12,7 +12,12 @@ enum class Shift { OFF, ONCE, LOCK }
 /** What the Enter key does in the current field, which decides its icon. */
 enum class EnterKind { RETURN, SEND, SEARCH, GO, DONE }
 
-enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE }
+enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD, SAVED, BACK, DELETE }
+
+/** What fills the area under the toolbar. */
+enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI }
+
+enum class ClipAction { PIN, UNPIN, SAVE, DELETE, RENAME, CANCEL, RENAME_DONE, RENAME_CANCEL }
 
 interface KeyboardListener {
     /** Finger went down on any key: haptic click. */
@@ -22,6 +27,19 @@ interface KeyboardListener {
     fun onKey(key: Key, long: Boolean)
 
     fun onToolbar(action: ToolbarAction)
+
+    /** Tap on a clipboard item: paste it. */
+    fun onClipTap(id: Long)
+
+    /** Long press on a clipboard item: show its actions. */
+    fun onClipLongPress(id: Long)
+
+    fun onClipAction(action: ClipAction)
+
+    /** Tap on the "just copied" chip in the toolbar. */
+    fun onFreshTap()
+
+    fun onEmoji(emoji: String)
 }
 
 class KeyboardState(
@@ -36,6 +54,18 @@ class KeyboardState(
 
     /** Height of the system navigation bar under the keyboard, in pixels. */
     var navBarInset by mutableIntStateOf(0)
+
+    var panel by mutableStateOf(Panel.KEYS)
+
+    /** Clipboard item whose actions are shown in the toolbar. */
+    var selectedClip by mutableStateOf<Long?>(null)
+
+    /** Saved item being renamed; while set, typing goes into [editingText], not the app. */
+    var editingClip by mutableStateOf<Long?>(null)
+    var editingText by mutableStateOf("")
+
+    /** The clip copied in the last few minutes, offered as a one-tap paste in the toolbar. */
+    var freshClip by mutableStateOf<Long?>(null)
 
     /** Short line shown in the toolbar, e.g. "coming in a later version". */
     var message by mutableStateOf<String?>(null)

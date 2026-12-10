@@ -29,4 +29,23 @@
     <string name="key_language">Змінити мову</string>
     <string name="subtype_uk">Українська</string>
     <string name="subtype_en">Англійська</string>
+    <string name="toolbar_back">Назад</string>
+    <string name="toolbar_keyboard">Клавіатура</string>
+    <string name="key_emoji">Емодзі</string>
+    <string name="pinned_title">Закріплені</string>
+    <string name="recent_title">Нещодавні</string>
+    <string name="saved_title">Збережені</string>
+    <string name="clipboard_empty">Скопіюйте щось, і воно з’явиться тут.</string>
+    <string name="saved_empty">Утримайте запис і виберіть «У збережені», щоб він був тут.</string>
+    <string name="clip_paste">Вставити</string>
+    <string name="clip_pin">Закріпити</string>
+    <string name="clip_unpin">Відкріпити</string>
+    <string name="clip_save">У збережені</string>
+    <string name="clip_delete">Видалити</string>
+    <string name="clip_rename">Назва</string>
+    <string name="cancel">Скасувати</string>
+    <string name="rename_hint">Назва</string>
+    <string name="rename_done">Готово</string>
+    <string name="clip_image">Зображення</string>
+    <string name="clip_image_not_supported">Цей застосунок не приймає картинки з клавіатури</string>
 </resources>

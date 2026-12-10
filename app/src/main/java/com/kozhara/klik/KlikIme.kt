@@ -1,5 +1,7 @@
 package com.kozhara.klik
 
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.text.InputType
@@ -8,7 +10,14 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.InputMethodSubtype
+import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -39,6 +48,12 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     private lateinit var haptics: Haptics
     private lateinit var state: KeyboardState
     private lateinit var languages: List<String>
+    private lateinit var store: ClipStore
+    private lateinit var clipboard: ClipboardManager
+
+    /** When the "just copied" clip was copied; the chip is offered for [FRESH_MS]. */
+    private var freshAt = 0L
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { readClipboard() }
 
     private var lastShiftTap = 0L
 
@@ -56,6 +71,10 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             symbols = Layouts.load(this, Layouts.SYMBOLS),
             symbols2 = Layouts.load(this, Layouts.SYMBOLS2),
         )
+        store = ClipStore(this)
+        // As the active keyboard, Klik may read the clipboard; it keeps history only on the phone.
+        clipboard = getSystemService(ClipboardManager::class.java)
+        clipboard.addPrimaryClipChangedListener(clipListener)
     }
 
     /** Ukrainian first, then English, then any other layout files, alphabetically. */
@@ -83,7 +102,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             }
             setContent {
                 KlikTheme {
-                    Keyboard(state, this@KlikIme)
+                    Keyboard(state, store, this@KlikIme)
                 }
             }
         }
@@ -98,6 +117,10 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             else -> Layer.LETTERS
         }
         state.shift = Shift.OFF
+        state.panel = Panel.KEYS
+        state.selectedClip = null
+        state.editingClip = null
+        if (System.currentTimeMillis() - freshAt > FRESH_MS) state.freshClip = null
         applySubtype(getSystemService(InputMethodManager::class.java).currentInputMethodSubtype)
         updateAutoShift()
     }
@@ -128,6 +151,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     }
 
     override fun onDestroy() {
+        clipboard.removePrimaryClipChangedListener(clipListener)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
         super.onDestroy()
@@ -138,6 +162,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     override fun onPress() = haptics.tap()
 
     override fun onKey(key: Key, long: Boolean) {
+        if (state.editingClip != null && editKey(key, long)) return
         val ic = currentInputConnection ?: return
         when (key.type) {
             KeyType.CHAR -> {
@@ -168,21 +193,184 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             } else {
                 nextLanguage()
             }
+            KeyType.EMOJI -> state.panel = Panel.EMOJI
             KeyType.GAP -> Unit
         }
     }
 
-    override fun onToolbar(action: ToolbarAction) {
+    /** While renaming a saved clip, letters go into the name instead of the app. */
+    private fun editKey(key: Key, long: Boolean): Boolean {
+        when (key.type) {
+            KeyType.CHAR -> {
+                val raw = if (long && key.alt != null) key.alt else key.label
+                val upper = state.layer == Layer.LETTERS && state.shift != Shift.OFF
+                val typed = if (upper) raw.uppercase(Locale.forLanguageTag(state.letters.id)) else raw
+                state.editingText = state.editingText + typed
+                if (state.shift == Shift.ONCE) state.shift = Shift.OFF
+            }
+            KeyType.SPACE -> {
+                if (long) {
+                    nextLanguage()
+                } else {
+                    state.editingText = state.editingText + " "
+                }
+            }
+            KeyType.BKSP -> state.editingText = state.editingText.dropLast(1)
+            KeyType.ENTER -> onClipAction(ClipAction.RENAME_DONE)
+            KeyType.EMOJI -> Unit
+            else -> return false
+        }
+        return true
+    }(action: ToolbarAction) {
         haptics.tap()
         when (action) {
             ToolbarAction.SETTINGS -> startActivity(
                 Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
             ToolbarAction.HIDE -> requestHideSelf(0)
+            ToolbarAction.CLIPBOARD -> {
+                state.selectedClip = null
+                state.panel = if (state.panel == Panel.CLIPBOARD) Panel.KEYS else Panel.CLIPBOARD
+            }
+            ToolbarAction.KEYBOARD -> {
+                state.selectedClip = null
+                state.panel = Panel.KEYS
+            }
+            ToolbarAction.SAVED -> {
+                state.selectedClip = null
+                state.panel = Panel.SAVED
+            }
+            ToolbarAction.BACK -> {
+                state.selectedClip = null
+                state.panel = Panel.CLIPBOARD
+            }
+            ToolbarAction.DELETE -> currentInputConnection?.let { ic ->
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
+            }
             // Stage 1 stubs: voice, fix, clipboard and notes come in the next versions.
-            ToolbarAction.VOICE, ToolbarAction.FIX, ToolbarAction.CLIPBOARD, ToolbarAction.NOTE ->
+            ToolbarAction.VOICE, ToolbarAction.FIX, ToolbarAction.NOTE ->
                 state.message = getString(R.string.toolbar_coming_soon)
         }
+    }
+
+    override fun onClipTap(id: Long) {
+        haptics.tap()
+        if (state.selectedClip != null) {
+            state.selectedClip = null
+            return
+        }
+        val clip = store.find(id) ?: return
+        if (paste(clip)) state.panel = Panel.KEYS
+    }
+
+    override fun onClipLongPress(id: Long) {
+        haptics.tap()
+        state.selectedClip = id
+    }
+
+    override fun onFreshTap() {
+        haptics.tap()
+        val clip = store.find(state.freshClip) ?: return
+        if (paste(clip)) state.freshClip = null
+    }
+
+    override fun onEmoji(emoji: String) {
+        haptics.tap()
+        currentInputConnection?.commitText(emoji, 1)
+    }
+
+    override fun onClipAction(action: ClipAction) {
+        haptics.tap()
+        val id = state.selectedClip
+        when (action) {
+            ClipAction.PIN -> id?.let { store.pin(it) }
+            ClipAction.UNPIN -> id?.let { store.unpin(it) }
+            ClipAction.SAVE -> id?.let { store.save(it) }
+            ClipAction.DELETE -> id?.let {
+                store.delete(it)
+                if (state.freshClip == it) state.freshClip = null
+            }
+            ClipAction.RENAME -> {
+                val clip = store.find(id) ?: return
+                state.editingClip = clip.id
+                state.editingText = clip.name.orEmpty()
+                state.layer = Layer.LETTERS
+                state.panel = Panel.KEYS
+            }
+            ClipAction.CANCEL -> Unit
+            ClipAction.RENAME_DONE -> {
+                state.editingClip?.let { store.rename(it, state.editingText) }
+                state.editingClip = null
+                state.panel = Panel.SAVED
+            }
+            ClipAction.RENAME_CANCEL -> {
+                state.editingClip = null
+                state.panel = Panel.SAVED
+            }
+        }
+        state.selectedClip = null
+    }
+
+    // ---- clipboard ----
+
+    private fun readClipboard() {
+        val clip = try {
+            clipboard.primaryClip
+        } catch (e: SecurityException) {
+            null
+        } ?: return
+        val desc = clip.description
+        // Passwords and other hidden values are marked sensitive by the app that copied them.
+        if (desc.extras?.getBoolean(EXTRA_IS_SENSITIVE) == true) return
+        if (clip.itemCount == 0) return
+        val item = clip.getItemAt(0)
+        val uri = item.uri
+        val imageMime = (0 until desc.mimeTypeCount).map { desc.getMimeType(it) }.firstOrNull { it.startsWith("image/") }
+        if (uri != null && imageMime != null) {
+            val source = uri.toString()
+            store.hasSource(source)?.let { markFresh(it.id); return }
+            lifecycleScope.launch {
+                val copied = withContext(Dispatchers.IO) { store.copyImage(uri, imageMime) } ?: return@launch
+                markFresh(store.addImage(copied.first, copied.second, source).id)
+            }
+        } else {
+            val text = item.text?.toString() ?: return
+            if (text.isBlank()) return
+            markFresh(store.addText(text).id)
+        }
+    }
+
+    private fun markFresh(id: Long) {
+        state.freshClip = id
+        freshAt = System.currentTimeMillis()
+    }
+
+    /** Pastes a clip into the current field. Returns false if the app can't take it. */
+    private fun paste(clip: Clip): Boolean {
+        val ic = currentInputConnection ?: return false
+        if (!clip.isImage) {
+            ic.commitText(clip.text.orEmpty(), 1)
+            store.markUsed(clip.id)
+            return true
+        }
+        val file = store.fileOf(clip)
+        val mime = clip.mime ?: "image/png"
+        val accepted = currentInputEditorInfo?.contentMimeTypes
+            ?.any { ClipDescription.compareMimeTypes(mime, it) } == true
+        if (file == null || !accepted) {
+            state.message = getString(R.string.clip_image_not_supported)
+            return false
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.clips", file)
+        val content = InputContentInfo(uri, ClipDescription(getString(R.string.clip_image), arrayOf(mime)))
+        val ok = ic.commitContent(content, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+        if (!ok) {
+            state.message = getString(R.string.clip_image_not_supported)
+            return false
+        }
+        store.markUsed(clip.id)
+        return true
     }
 
     // ---- helpers ----
@@ -248,5 +436,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
 
     companion object {
         private const val DOUBLE_TAP_MS = 350L
+        private const val FRESH_MS = 3 * 60 * 1000L
+        private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
     }
 }

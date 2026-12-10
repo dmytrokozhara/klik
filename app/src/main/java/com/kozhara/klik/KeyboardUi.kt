@@ -46,8 +46,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val ROW_HEIGHT = 60.dp
-private val TOOLBAR_HEIGHT = 44.dp
+internal val ROW_HEIGHT = 60.dp
+internal val PANEL_HEIGHT = ROW_HEIGHT * 4
+internal val TOOLBAR_HEIGHT = 44.dp
 private val SYSTEM_BAR_HEIGHT = 48.dp
 private const val LONG_PRESS_MS = 350L
 private const val REPEAT_DELAY_MS = 400L
@@ -65,30 +66,19 @@ fun KlikTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun Keyboard(state: KeyboardState, listener: KeyboardListener) {
+fun Keyboard(state: KeyboardState, store: ClipStore, listener: KeyboardListener) {
     Column(
         Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(horizontal = 3.dp, vertical = 2.dp)
     ) {
-        Toolbar(state, listener)
-        val layout = state.visible
-        layout.rows.forEach { row ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(ROW_HEIGHT)
-            ) {
-                row.forEach { key ->
-                    KeyCell(
-                        key = key,
-                        state = state,
-                        listener = listener,
-                        modifier = Modifier.weight(key.width),
-                    )
-                }
-            }
+        Toolbar(state, store, listener)
+        when (state.panel) {
+            Panel.KEYS -> KeyRows(state, listener)
+            Panel.CLIPBOARD -> ClipboardPanel(state, store, listener, Modifier.height(PANEL_HEIGHT))
+            Panel.SAVED -> SavedPanel(state, store, listener, Modifier.height(PANEL_HEIGHT))
+            Panel.EMOJI -> EmojiPanel(listener, Modifier.height(PANEL_HEIGHT))
         }
         // Android draws its own bar here: hide keyboard on the left, language on the right.
         // The reported inset only covers the gesture handle, so keep the bar's full height free.
@@ -98,11 +88,31 @@ fun Keyboard(state: KeyboardState, listener: KeyboardListener) {
 }
 
 @Composable
-private fun Toolbar(state: KeyboardState, listener: KeyboardListener) {
+private fun KeyRows(state: KeyboardState, listener: KeyboardListener) {
+    state.visible.rows.forEach { row ->
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(ROW_HEIGHT)
+        ) {
+            row.forEach { key ->
+                KeyCell(
+                    key = key,
+                    state = state,
+                    listener = listener,
+                    modifier = Modifier.weight(key.width),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardListener) {
     val message = state.message
     LaunchedEffect(message) {
         if (message != null) {
-            delay(1600)
+            delay(1800)
             state.message = null
         }
     }
@@ -112,38 +122,82 @@ private fun Toolbar(state: KeyboardState, listener: KeyboardListener) {
             .height(TOOLBAR_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ToolbarButton(R.drawable.ic_mic, R.string.toolbar_voice) { listener.onToolbar(ToolbarAction.VOICE) }
-        ToolbarButton(R.drawable.ic_auto_awesome, R.string.toolbar_fix) { listener.onToolbar(ToolbarAction.FIX) }
-        ToolbarButton(R.drawable.ic_content_paste, R.string.toolbar_clipboard) { listener.onToolbar(ToolbarAction.CLIPBOARD) }
-        ToolbarButton(R.drawable.ic_edit_note, R.string.toolbar_note) { listener.onToolbar(ToolbarAction.NOTE) }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            if (message != null) {
-                Text(
-                    text = message,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        val editing = state.editingClip
+        val selected = store.find(state.selectedClip)
+        when {
+            editing != null -> RenameBar(state, listener)
+            selected != null -> ClipActionBar(selected, listener)
+            else -> {
+                when (state.panel) {
+                    Panel.KEYS, Panel.CLIPBOARD -> {
+                        ToolbarButton(R.drawable.ic_mic, R.string.toolbar_voice) { listener.onToolbar(ToolbarAction.VOICE) }
+                        ToolbarButton(R.drawable.ic_auto_awesome, R.string.toolbar_fix) { listener.onToolbar(ToolbarAction.FIX) }
+                        ToolbarButton(
+                            R.drawable.ic_content_paste, R.string.toolbar_clipboard,
+                            active = state.panel == Panel.CLIPBOARD,
+                        ) { listener.onToolbar(ToolbarAction.CLIPBOARD) }
+                        ToolbarButton(R.drawable.ic_edit_note, R.string.toolbar_note) { listener.onToolbar(ToolbarAction.NOTE) }
+                    }
+                    Panel.SAVED -> {
+                        ToolbarButton(R.drawable.ic_arrow_back, R.string.toolbar_back) { listener.onToolbar(ToolbarAction.BACK) }
+                        Text(
+                            stringResource(R.string.saved_title),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 16.sp,
+                        )
+                    }
+                    Panel.EMOJI -> ToolbarButton(R.drawable.ic_keyboard, R.string.toolbar_keyboard) {
+                        listener.onToolbar(ToolbarAction.KEYBOARD)
+                    }
+                }
+                Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                    val fresh = store.find(state.freshClip)
+                    when {
+                        message != null -> Text(
+                            text = message,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        fresh != null && state.panel == Panel.KEYS -> FreshChip(fresh, store) { listener.onFreshTap() }
+                    }
+                }
+                when (state.panel) {
+                    Panel.KEYS -> ToolbarButton(R.drawable.ic_settings, R.string.toolbar_settings) {
+                        listener.onToolbar(ToolbarAction.SETTINGS)
+                    }
+                    Panel.CLIPBOARD, Panel.SAVED -> ToolbarButton(R.drawable.ic_keyboard, R.string.toolbar_keyboard) {
+                        listener.onToolbar(ToolbarAction.KEYBOARD)
+                    }
+                    Panel.EMOJI -> ToolbarButton(R.drawable.ic_backspace, R.string.key_delete) {
+                        listener.onToolbar(ToolbarAction.DELETE)
+                    }
+                }
             }
         }
-        ToolbarButton(R.drawable.ic_settings, R.string.toolbar_settings) { listener.onToolbar(ToolbarAction.SETTINGS) }
     }
 }
 
 @Composable
-private fun ToolbarButton(@DrawableRes icon: Int, description: Int, onClick: () -> Unit) {
+internal fun ToolbarButton(
+    @DrawableRes icon: Int,
+    description: Int,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
     Box(
         Modifier
             .size(TOOLBAR_HEIGHT)
             .clip(CircleShape)
+            .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(icon),
             contentDescription = stringResource(description),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp),
         )
     }
@@ -252,6 +306,7 @@ private fun KeyContent(key: Key, state: KeyboardState, contentColor: Color) {
         )
         KeyType.BKSP -> KeyIcon(R.drawable.ic_backspace, R.string.key_delete, contentColor)
         KeyType.LANG -> KeyIcon(R.drawable.ic_language, R.string.key_language, contentColor)
+        KeyType.EMOJI -> KeyIcon(R.drawable.ic_mood, R.string.key_emoji, contentColor)
         KeyType.ENTER -> KeyIcon(
             when (state.enter) {
                 EnterKind.RETURN -> R.drawable.ic_keyboard_return

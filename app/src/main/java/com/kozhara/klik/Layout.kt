@@ -4,7 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class KeyType { CHAR, SHIFT, BKSP, SYM, SYM2, ABC, LANG, SPACE, ENTER, GAP }
+enum class KeyType { CHAR, SHIFT, BKSP, SYM, SYM2, ABC, LANG, EMOJI, SPACE, ENTER, GAP }
 
 /**
  * One key. [label] is the character a CHAR key types; [alt] is what a long press types.
@@ -32,7 +32,8 @@ data class Layout(
  * A key is either a string or an object:
  *  - "q"          → types q
  *  - "q:1"        → types q, long press types 1
- *  - "{shift}"    → special key; "{space:4}" sets its width
+ *  - "{shift}"    → special key; "{space:4}" sets its width. Specials: shift, bksp, sym, sym2,
+ *                   abc, lang, emoji, space, enter, gap
  *  - {"k": ":", "alt": ";", "w": 1.5} → object form for anything the string form can't say
  */
 object Layouts {
@@ -86,6 +87,7 @@ object Layouts {
                 "sym2" -> KeyType.SYM2
                 "abc" -> KeyType.ABC
                 "lang" -> KeyType.LANG
+                "emoji" -> KeyType.EMOJI
                 "space" -> KeyType.SPACE
                 "enter" -> KeyType.ENTER
                 "gap" -> KeyType.GAP

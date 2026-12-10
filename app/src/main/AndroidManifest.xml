@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Key-press vibration. Klik v0.1 has no INTERNET permission at all. -->
+    <!-- Key-press vibration. Klik has no INTERNET permission: everything stays on the phone. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
@@ -19,6 +19,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Shares copied images with the app you paste into. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.clips"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/clip_paths" />
+        </provider>
 
         <service
             android:name=".KlikIme"

@@ -15,7 +15,7 @@ Stock keyboards keep "fixing" what you type and get glitchy with every update. K
 - **What you press is what you get.** No suggestions, no autocorrect, no surprise changes.
 - **Smart features are opt-in, per press.** Voice, text fixing and translation run only when you tap their button, and always show you the change before applying it.
 - **Your keys, your API.** Cloud features will use *your own* Gemini or Claude API key, stored encrypted on the phone. No Klik server in the middle.
-- **Nothing leaves the phone unless you ask.** Version 0.1 does not even have internet permission.
+- **Nothing leaves the phone unless you ask.** Klik does not even have internet permission yet. Clipboard history is stored only on the phone, and anything an app marks as sensitive (passwords) is never stored.
 
 ## Status
 
@@ -27,7 +27,9 @@ Stock keyboards keep "fixing" what you type and get glitchy with every update. K
 | Material You colours, light and dark | ✅ 0.1 |
 | Enter key follows the app (send, search, next, done) | ✅ 0.1 |
 | Optional capital letter at sentence start (off by default) | ✅ 0.1 |
-| Clipboard with pinned items and folders | 🔜 |
+| Clipboard: 3 pinned, Saved (named templates), 30 recent, images too | ✅ 0.2 |
+| "Just copied" chip: paste a copied image or text in one tap | ✅ 0.2 |
+| Emoji panel (Google's emoji picker: recent, categories, skin tones) | ✅ 0.2 |
 | Voice input: Android speech recognition + Gemini cleanup | 🔜 |
 | ✦ Fix text with Gemini or Claude, with preview | 🔜 |
 | Copied message → translation and reply options | 🔜 |
