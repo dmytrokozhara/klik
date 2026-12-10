@@ -76,7 +76,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         // As the active keyboard, Klik may read the clipboard; it keeps history only on the phone.
         clipboard = getSystemService(ClipboardManager::class.java)
         clipboard.addPrimaryClipChangedListener(clipListener)
-        dictation = Dictation(this, lifecycleScope, prefs, state.dictation)
+        dictation = Dictation(this, lifecycleScope, prefs, state.dictation) { currentInputConnection }
         EmojiData.recent(this)
     }
 
@@ -130,7 +130,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         }
         state.shift = Shift.OFF
         // A dictation in progress or waiting to be inserted stays on screen.
-        state.panel = if (state.dictation.phase != DictationPhase.IDLE) Panel.DICTATION else Panel.KEYS
+        state.panel = Panel.KEYS
         state.selectedClip = null
         state.editingClip = null
         if (System.currentTimeMillis() - freshAt > FRESH_MS) state.freshClip = null
@@ -166,7 +166,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         // Keyboard hidden while listening: stop and process; the result waits for the next field.
-        if (dictation.isRecording) dictation.finish()
+        if (state.dictation.phase == DictationPhase.RECORDING) dictation.finish()
     }
 
     override fun onDestroy() {
@@ -304,12 +304,9 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         EmojiData.addRecent(this, emoji)
     }
 
-    private fun startDictation() {
-        if (state.panel == Panel.DICTATION) {
-            // Mic again while listening = done.
-            if (dictation.isRecording) dictation.finish()
-            return
-        }
+    /** Finger down on the mic. Returns false if dictation can't start (and says why). */
+    private fun startDictation(): Boolean {
+        if (dictation.isBusy) return false
         when (dictation.problem()) {
             DictationProblem.MIC_PERMISSION -> {
                 state.message = getString(R.string.dict_need_mic)
@@ -318,66 +315,41 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
                         .putExtra(SettingsActivity.EXTRA_ASK_MIC, true)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
+                return false
             }
             DictationProblem.MODEL_MISSING, DictationProblem.CLOUD_KEY_MISSING -> {
                 state.message = getString(R.string.dict_need_model)
                 startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return false
             }
             null -> {
+                state.panel = Panel.KEYS
                 dictation.start()
-                state.panel = Panel.DICTATION
+                return true
             }
         }
     }
 
     override fun onDictation(action: DictationAction) {
-        haptics.tap()
-        val d = state.dictation
         when (action) {
-            DictationAction.FINISH -> dictation.finish()
+            DictationAction.START -> if (startDictation()) haptics.tap()
+            DictationAction.TRANSLATE -> if (state.dictation.phase == DictationPhase.RECORDING && !state.dictation.translate) {
+                dictation.switchToTranslate()
+                haptics.double()
+            }
+            DictationAction.FINISH -> {
+                haptics.tap()
+                dictation.finish()
+            }
             DictationAction.CANCEL -> {
+                haptics.tap()
                 dictation.cancel()
-                state.panel = Panel.KEYS
             }
-            DictationAction.INSERT, DictationAction.INSERT_RAW -> {
-                val text = if (action == DictationAction.INSERT) d.cleaned ?: d.raw else d.raw
-                currentInputConnection?.commitText(text, 1)
-                dictation.reset()
-                state.panel = Panel.KEYS
+            DictationAction.UNDO -> {
+                haptics.tap()
+                dictation.undo()
             }
         }
-    }
-
-    override fun onClipAction(action: ClipAction) {
-        haptics.tap()
-        val id = state.selectedClip
-        when (action) {
-            ClipAction.PIN -> id?.let { clips.pin(it) }
-            ClipAction.UNPIN -> id?.let { clips.unpin(it) }
-            ClipAction.SAVE -> id?.let { clips.save(it) }
-            ClipAction.DELETE -> id?.let {
-                clips.delete(it)
-                if (state.freshClip == it) state.freshClip = null
-            }
-            ClipAction.RENAME -> {
-                val clip = clips.find(id) ?: return
-                state.editingClip = clip.id
-                state.editingText = clip.name.orEmpty()
-                state.layer = Layer.LETTERS
-                state.panel = Panel.KEYS
-            }
-            ClipAction.CANCEL -> Unit
-            ClipAction.RENAME_DONE -> {
-                state.editingClip?.let { clips.rename(it, state.editingText) }
-                state.editingClip = null
-                state.panel = Panel.SAVED
-            }
-            ClipAction.RENAME_CANCEL -> {
-                state.editingClip = null
-                state.panel = Panel.SAVED
-            }
-        }
-        state.selectedClip = null
     }
 
     // ---- clipboard ----

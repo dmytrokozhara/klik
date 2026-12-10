@@ -15,7 +15,7 @@ enum class EnterKind { RETURN, SEND, SEARCH, GO, DONE }
 enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD, SAVED, BACK, DELETE }
 
 /** What fills the area under the toolbar. */
-enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI, DICTATION }
+enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI }
 
 enum class ClipAction { PIN, UNPIN, SAVE, DELETE, RENAME, CANCEL, RENAME_DONE, RENAME_CANCEL }
 

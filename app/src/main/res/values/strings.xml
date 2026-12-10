@@ -98,4 +98,10 @@
     <string name="subtype_pl">Polish</string>
     <string name="subtype_it">Italian</string>
     <string name="subtype_pt">Portuguese</string>
+    <string name="dict_translate">Translate</string>
+    <string name="dict_finishing">Finishing…</string>
+    <string name="dict_translating">Translating into English on the phone…</string>
+    <string name="dict_undo_spoken">↩ As spoken</string>
+    <string name="dict_undo_original">↩ Original</string>
+    <string name="dict_text_changed">The text in the field changed, so it was left as is</string>
 </resources>

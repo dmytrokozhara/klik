@@ -124,6 +124,31 @@ object Audio {
         return pieces
     }
 
+    /**
+     * Sample index of the quietest 300 ms between [fromSec] and [toSec] (clamped to [pcm]), to cut
+     * a running recording at a breath or pause.
+     */
+    fun quietCut(pcm: ShortArray, fromSec: Double, toSec: Double): Int {
+        val frame = SAMPLE_RATE * 30 / 1000
+        val frames = pcm.size / frame
+        val window = 10
+        val from = (fromSec * SAMPLE_RATE / frame).toInt().coerceIn(0, maxOf(0, frames - window))
+        val to = (toSec * SAMPLE_RATE / frame).toInt().coerceIn(from, maxOf(from, frames - window))
+        val energy = DoubleArray(frames) { f ->
+            var s = 0.0
+            for (i in f * frame until (f + 1) * frame) s += pcm[i] * pcm[i].toDouble()
+            s
+        }
+        var best = to
+        var bestE = Double.MAX_VALUE
+        for (f in from..to) {
+            var e = 0.0
+            for (k in 0 until window) if (f + k < frames) e += energy[f + k]
+            if (e < bestE) { bestE = e; best = f }
+        }
+        return ((best + window / 2) * frame).coerceIn(SAMPLE_RATE / 2, pcm.size)
+    }
+
     fun toFloat(pcm: ShortArray) = FloatArray(pcm.size) { pcm[it] / 32768f }
 
     fun wav(pcm: ShortArray): ByteArray {

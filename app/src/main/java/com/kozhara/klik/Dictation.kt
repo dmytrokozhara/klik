@@ -3,6 +3,7 @@ package com.kozhara.klik
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.view.inputmethod.InputConnection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,7 +13,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -27,36 +27,46 @@ enum class SpeechChoice(val key: String, val model: SpeechModel?) {
     GEMINI("gemini", null);
 
     companion object {
-        fun of(key: String) = entries.firstOrNull { it.key == key } ?: WHISPER
+        fun of(key: String) = entries.firstOrNull { it.key == key } ?: GEMMA_E2B
     }
 }
 
-enum class DictationPhase { IDLE, RECORDING, PROCESSING, RESULT }
+enum class DictationPhase { IDLE, RECORDING, PROCESSING }
 
-enum class DictationAction { FINISH, CANCEL, INSERT, INSERT_RAW }
+/** START = finger down on the mic; TRANSLATE = the mic was held, switch this dictation to UA → EN. */
+enum class DictationAction { START, TRANSLATE, FINISH, CANCEL, UNDO }
 
-/** What the dictation panel shows. */
+/** "Put back what was there before": replaces [inserted] (just before the cursor) with [original]. */
+data class DictationUndo(val label: Int, val shown: String, val inserted: String, val original: String)
+
+/** What the toolbar and the strip above it show while dictating. */
 class DictationState {
     var phase by mutableStateOf(DictationPhase.IDLE)
+    var translate by mutableStateOf(false)
     var seconds by mutableStateOf(0.0)
-    var level by mutableStateOf(0f)
+    var levels by mutableStateOf(List(16) { 0f })
+    var preview by mutableStateOf("")
     var status by mutableStateOf("")
-    var raw by mutableStateOf("")
-    var cleaned by mutableStateOf<String?>(null)
+    var undo by mutableStateOf<DictationUndo?>(null)
 }
 
 enum class DictationProblem { MIC_PERMISSION, MODEL_MISSING, CLOUD_KEY_MISSING }
 
 /**
- * Dictation: recording starts the instant the mic is tapped; the recogniser loads in parallel;
- * every ~15–28 s of speech (cut at a pause) is recognised while you keep talking; when you stop,
- * only the last piece is left, then Gemini Nano cleans the text up on the phone.
+ * Dictation that writes straight into the text field.
+ *
+ * Recording starts the moment the mic is touched; the recogniser loads in parallel. About once a
+ * second the current stretch of speech is recognised again and shown in the field as an
+ * underlined draft; after ~6–12 s it is cut at a pause, recognised once more in full and
+ * committed. When you finish, Gemini Nano tidies the text up in place (or, in translate mode,
+ * turns the Ukrainian into English), and a strip offers to put back what you said.
  */
 class Dictation(
     private val context: Context,
     private val scope: CoroutineScope,
     private val prefs: Prefs,
     val ui: DictationState,
+    private val input: () -> InputConnection?,
 ) {
     private val recorder = PcmRecorder()
     private val files = ModelFiles(context)
@@ -65,27 +75,31 @@ class Dictation(
     private var session: Job? = null
     private var stop = CompletableDeferred<Unit>()
 
-    val isRecording: Boolean get() = ui.phase == DictationPhase.RECORDING
+    /** Exactly what this session committed into the field, so it can be found and replaced. */
+    private val inserted = StringBuilder()
+
+    val isBusy: Boolean get() = ui.phase != DictationPhase.IDLE
 
     fun problem(): DictationProblem? {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             return DictationProblem.MIC_PERMISSION
         }
-        val choice = SpeechChoice.of(prefs.speechEngine)
-        val model = choice.model
+        val model = SpeechChoice.of(prefs.speechEngine).model
         if (model != null && !files.isReady(model)) return DictationProblem.MODEL_MISSING
         if (model == null && prefs.geminiKey.isBlank()) return DictationProblem.CLOUD_KEY_MISSING
         return null
     }
 
     fun start() {
-        if (ui.phase == DictationPhase.RECORDING || ui.phase == DictationPhase.PROCESSING) return
+        if (isBusy) return
         recorder.start()
         ui.phase = DictationPhase.RECORDING
+        ui.translate = false
         ui.seconds = 0.0
-        ui.raw = ""
-        ui.cleaned = null
+        ui.preview = ""
         ui.status = ""
+        ui.undo = null
+        inserted.clear()
         val signal = CompletableDeferred<Unit>()
         stop = signal
         session = scope.launch {
@@ -95,28 +109,46 @@ class Dictation(
                 throw e
             } catch (e: Throwable) {
                 if (recorder.isRecording) recorder.stop()
+                input()?.finishComposingText()
                 ui.status = context.getString(R.string.dict_failed, e.message ?: e.javaClass.simpleName)
-                ui.phase = DictationPhase.RESULT
+                ui.phase = DictationPhase.IDLE
             }
         }
     }
 
-    /** Stop listening and process what was said. */
+    /** The mic was held: this dictation becomes Ukrainian → English. Nothing has been typed yet. */
+    fun switchToTranslate() {
+        if (ui.phase != DictationPhase.RECORDING || ui.translate) return
+        input()?.setComposingText("", 1)
+        ui.translate = true
+    }
+
     fun finish() {
         stop.complete(Unit)
     }
 
+    /** Stop and remove whatever this dictation typed. */
     fun cancel() {
         session?.cancel()
         if (recorder.isRecording) recorder.stop()
-        reset()
+        input()?.let { ic ->
+            ic.setComposingText("", 1)
+            ic.finishComposingText()
+            replaceBeforeCursor(ic, inserted.toString(), "")
+        }
+        inserted.clear()
+        ui.phase = DictationPhase.IDLE
+        ui.preview = ""
+        ui.status = ""
     }
 
-    fun reset() {
-        ui.phase = DictationPhase.IDLE
-        ui.raw = ""
-        ui.cleaned = null
-        ui.status = ""
+    fun undo() {
+        val u = ui.undo ?: return
+        val ic = input() ?: return
+        if (!replaceBeforeCursor(ic, u.inserted, u.original)) {
+            ui.status = context.getString(R.string.dict_text_changed)
+        }
+        ui.undo = null
     }
 
     fun release() {
@@ -126,75 +158,148 @@ class Dictation(
         engineKey = null
     }
 
+    // ---------------- session ----------------
+
     private suspend fun runSession(signal: CompletableDeferred<Unit>) = coroutineScope {
-        val chunks = Channel<ShortArray>(Channel.UNLIMITED)
         val loading = async { loadEngine() }
-        val pieces = mutableListOf<String>()
-        var total = 0
-        var done = 0
+        val finals = mutableListOf<String>()
+        var segStart = 0
+        var lastInterim = 0L
 
-        // Recognises pieces as they arrive, while the user keeps talking.
-        val worker = launch {
+        val meter = launch {
+            while (isActive) {
+                ui.seconds = recorder.seconds
+                ui.levels = ui.levels.drop(1) + recorder.level
+                if (!loading.isCompleted) ui.status = context.getString(R.string.dict_loading_model)
+                else if (ui.status == context.getString(R.string.dict_loading_model)) ui.status = ""
+                delay(80)
+            }
+        }
+
+        while (!signal.isCompleted) {
+            delay(120)
+            if (!loading.isCompleted) continue
             val e = loading.await()
-            for (c in chunks) {
-                pieces += e.transcribe(c)
-                done++
-                if (ui.phase == DictationPhase.PROCESSING) {
-                    ui.status = context.getString(R.string.dict_recognising, done, total)
-                }
+            val window = recorder.slice(segStart)
+            val sec = window.size / SAMPLE_RATE.toDouble()
+            if (sec >= FINAL_AFTER_SEC) {
+                // Commit a finished stretch, cut at the quietest moment so no word is split.
+                val cut = withContext(Dispatchers.Default) { Audio.quietCut(window, 6.0, FINAL_AFTER_SEC) }
+                val text = e.transcribe(window.copyOf(cut))
+                segStart += cut
+                addFinal(finals, text)
+            } else if (sec >= 1.0 && System.currentTimeMillis() - lastInterim > INTERIM_EVERY_MS) {
+                val text = e.transcribe(window)
+                lastInterim = System.currentTimeMillis()
+                if (!signal.isCompleted) showInterim(finals, text)
             }
         }
 
-        var cut = 0
-        while (!signal.isCompleted && isActive) {
-            ui.seconds = recorder.seconds
-            ui.level = recorder.level
-            ui.status = if (loading.isCompleted) "" else context.getString(R.string.dict_loading_model)
-            val pending = recorder.slice(cut)
-            if (pending.size > 28 * SAMPLE_RATE) {
-                val first = withContext(Dispatchers.Default) { Audio.split(pending).first() }
-                cut += first.size
-                total++
-                chunks.send(first)
-            }
-            delay(100)
-        }
-
+        meter.cancel()
         val all = recorder.stop()
-        val tail = all.copyOfRange(cut.coerceAtMost(all.size), all.size)
-        withContext(Dispatchers.Default) { Audio.split(tail) }.forEach {
-            total++
-            chunks.send(it)
-        }
-        chunks.close()
         ui.phase = DictationPhase.PROCESSING
-        ui.status = context.getString(R.string.dict_recognising, done, total)
-        worker.join()
+        ui.status = context.getString(R.string.dict_finishing)
+        val e = loading.await()
+        val rest = all.copyOfRange(segStart.coerceAtMost(all.size), all.size)
+        if (rest.size > SAMPLE_RATE / 3) {
+            // If recognition fell behind, the rest can be long: keep pieces under the 30 s limit.
+            for (piece in withContext(Dispatchers.Default) { Audio.split(rest) }) addFinal(finals, e.transcribe(piece))
+        }
+        input()?.finishComposingText()
 
-        val raw = pieces.filter { it.isNotBlank() }.joinToString(" ").trim()
-        ui.raw = raw
-        if (raw.isEmpty()) {
-            ui.status = context.getString(R.string.dict_empty)
-            ui.phase = DictationPhase.RESULT
-            return@coroutineScope
-        }
-        val mode = prefs.cleanup
-        ui.cleaned = if (mode == "off") {
-            raw
-        } else {
-            ui.status = context.getString(R.string.dict_cleaning)
-            try {
-                Nano.cleanup(pieces, useFull = mode != "fast").ifBlank { raw }
-            } catch (e: Throwable) {
-                ui.status = context.getString(R.string.dict_nano_unavailable)
-                raw
-            }
-        }
-        if (ui.status == context.getString(R.string.dict_cleaning)) ui.status = ""
-        ui.phase = DictationPhase.RESULT
+        if (ui.translate) finishTranslate(finals) else finishPlain(finals)
+        ui.preview = ""
+        if (ui.status == context.getString(R.string.dict_finishing) ||
+            ui.status == context.getString(R.string.dict_cleaning) ||
+            ui.status == context.getString(R.string.dict_translating)
+        ) ui.status = ""
+        ui.phase = DictationPhase.IDLE
     }
 
-    /** Keeps the recogniser loaded between dictations, so the next one starts processing at once. */
+    private fun showInterim(finals: List<String>, text: String) {
+        if (ui.translate) {
+            ui.preview = (finals + text).joinToString(" ").trim()
+        } else {
+            input()?.setComposingText(text, 1)
+        }
+    }
+
+    private fun addFinal(finals: MutableList<String>, text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) {
+            if (!ui.translate) input()?.setComposingText("", 1)
+            return
+        }
+        finals += t
+        if (ui.translate) {
+            ui.preview = finals.joinToString(" ")
+        } else {
+            val piece = "$t "
+            input()?.commitText(piece, 1)
+            inserted.append(piece)
+        }
+    }
+
+    private suspend fun finishPlain(finals: List<String>) {
+        val raw = inserted.toString()
+        if (raw.isBlank()) {
+            ui.status = context.getString(R.string.dict_empty)
+            return
+        }
+        val mode = prefs.cleanup
+        if (mode == "off") return
+        ui.status = context.getString(R.string.dict_cleaning)
+        val cleaned = try {
+            Nano.cleanup(finals, useFull = mode != "fast").trim()
+        } catch (e: Throwable) {
+            ui.status = context.getString(R.string.dict_nano_unavailable)
+            return
+        }
+        if (cleaned.isEmpty() || "$cleaned " == raw) return
+        val ic = input() ?: return
+        if (replaceBeforeCursor(ic, raw, "$cleaned ")) {
+            ui.undo = DictationUndo(R.string.dict_undo_spoken, raw.trim(), "$cleaned ", raw)
+        } else {
+            ui.status = context.getString(R.string.dict_text_changed)
+        }
+    }
+
+    private suspend fun finishTranslate(finals: List<String>) {
+        val ua = finals.joinToString(" ").trim()
+        if (ua.isEmpty()) {
+            ui.status = context.getString(R.string.dict_empty)
+            return
+        }
+        ui.status = context.getString(R.string.dict_translating)
+        val english = try {
+            Nano.translateToEnglish(finals, useFull = prefs.cleanup != "fast").trim()
+        } catch (e: Throwable) {
+            ""
+        }
+        val ic = input() ?: return
+        if (english.isEmpty()) {
+            // Translation failed: never lose what was said.
+            ic.commitText("$ua ", 1)
+            ui.status = context.getString(R.string.dict_nano_unavailable)
+            return
+        }
+        ic.commitText("$english ", 1)
+        ui.undo = DictationUndo(R.string.dict_undo_original, "UA: $ua", "$english ", "$ua ")
+    }
+
+    /** Replaces [old] right before the cursor with [new]; false if the field no longer ends with it. */
+    private fun replaceBeforeCursor(ic: InputConnection, old: String, new: String): Boolean {
+        if (old.isEmpty()) return false
+        val before = ic.getTextBeforeCursor(old.length, 0)?.toString() ?: return false
+        if (before != old) return false
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(old.length, 0)
+        if (new.isNotEmpty()) ic.commitText(new, 1)
+        ic.endBatchEdit()
+        return true
+    }
+
+    /** Keeps the recogniser loaded between dictations, so the next one starts at once. */
     private suspend fun loadEngine(): SpeechEngine {
         val choice = SpeechChoice.of(prefs.speechEngine)
         val key = choice.key + "|" + prefs.geminiModel
@@ -210,5 +315,13 @@ class Dictation(
         engine = e
         engineKey = key
         return e
+    }
+
+    companion object {
+        /** A stretch longer than this is cut at a pause and committed. */
+        private const val FINAL_AFTER_SEC = 12.0
+
+        /** How often the draft in the field is refreshed. */
+        private const val INTERIM_EVERY_MS = 900L
     }
 }

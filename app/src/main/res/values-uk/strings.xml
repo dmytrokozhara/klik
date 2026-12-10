@@ -96,4 +96,10 @@
     <string name="subtype_pl">Польська</string>
     <string name="subtype_it">Італійська</string>
     <string name="subtype_pt">Португальська</string>
+    <string name="dict_translate">Перекласти</string>
+    <string name="dict_finishing">Дорозпізнаю…</string>
+    <string name="dict_translating">Перекладаю англійською на телефоні…</string>
+    <string name="dict_undo_spoken">↩ Як сказано</string>
+    <string name="dict_undo_original">↩ Оригінал</string>
+    <string name="dict_text_changed">Текст у полі змінився, тож я його не чіпав</string>
 </resources>

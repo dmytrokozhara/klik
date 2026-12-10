@@ -204,11 +204,22 @@ object Nano {
             }).also { fast = it }
         }
 
+    /** Ukrainian (or mixed) dictation → clean English, in one step. */
+    suspend fun translateToEnglish(pieces: List<String>, useFull: Boolean = true): String =
+        run(pieces, useFull) { text ->
+            "Translate the dictated text below into natural English. It may be in Ukrainian, English or a mix. " +
+                "Fix spelling and punctuation. Keep the meaning exactly; do not add, remove or explain anything. " +
+                "Reply with the English text only.\n\nText:\n$text"
+        }
+
     /**
      * Cleans [pieces] (e.g. one per recorded chunk) in groups that stay well under the model's
      * input limit, and joins them back into one text.
      */
-    suspend fun cleanup(pieces: List<String>, useFull: Boolean = true): String {
+    suspend fun cleanup(pieces: List<String>, useFull: Boolean = true): String =
+        run(pieces, useFull) { cleanupPrompt(it) }
+
+    private suspend fun run(pieces: List<String>, useFull: Boolean, prompt: (String) -> String): String {
         val groups = mutableListOf<StringBuilder>()
         pieces.filter { it.isNotBlank() }.forEach { p ->
             val last = groups.lastOrNull()
@@ -217,7 +228,7 @@ object Nano {
         val m = model(useFull)
         val cleaned = mutableListOf<String>()
         for (g in groups) {
-            cleaned += m.generateContent(cleanupPrompt(g.toString())).candidates.firstOrNull()?.text.orEmpty().trim()
+            cleaned += m.generateContent(prompt(g.toString())).candidates.firstOrNull()?.text.orEmpty().trim()
         }
         return cleaned.joinToString("\n\n")
     }

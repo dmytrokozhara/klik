@@ -6,6 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,6 +62,7 @@ private const val LONG_PRESS_MS = 350L
 private const val SPACE_LONG_PRESS_MS = 250L
 private const val REPEAT_DELAY_MS = 400L
 private const val REPEAT_INTERVAL_MS = 50L
+private const val MIC_HOLD_MS = 500L
 
 @Composable
 fun KlikTheme(content: @Composable () -> Unit) {
@@ -108,7 +113,6 @@ fun Keyboard(state: KeyboardState, store: ClipStore, listener: KeyboardListener)
             Panel.CLIPBOARD -> ClipboardPanel(state, store, listener, Modifier.height(PANEL_HEIGHT))
             Panel.SAVED -> SavedPanel(state, store, listener, Modifier.height(PANEL_HEIGHT))
             Panel.EMOJI -> EmojiPanel(state, listener, Modifier.height(PANEL_HEIGHT))
-            Panel.DICTATION -> DictationPanel(state.dictation, listener, Modifier.height(PANEL_HEIGHT))
         }
         // Android draws its own bar here: hide keyboard on the left, language on the right.
         // The reported inset only covers the gesture handle, so keep the bar's full height free.
@@ -139,13 +143,16 @@ private fun KeyRows(state: KeyboardState, listener: KeyboardListener) {
 
 @Composable
 private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardListener) {
-    val message = state.message
-    LaunchedEffect(message) {
-        if (message != null) {
+    val message = state.message ?: state.dictation.status.ifEmpty { null }
+    LaunchedEffect(state.message) {
+        if (state.message != null) {
             delay(1800)
             state.message = null
         }
     }
+    val d = state.dictation
+    // Live Ukrainian while translating, or the "put it back" offer after dictation.
+    DictationStrip(d, listener)
     Row(
         Modifier
             .fillMaxWidth()
@@ -157,52 +164,190 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
         when {
             editing != null -> RenameBar(state, listener)
             selected != null -> ClipActionBar(selected, listener)
+            d.phase != DictationPhase.IDLE -> DictationBar(d, listener)
+            state.panel == Panel.EMOJI -> EmojiTabs(state)
+            state.panel == Panel.SAVED -> {
+                ToolbarButton(R.drawable.ic_arrow_back, R.string.toolbar_back) { listener.onToolbar(ToolbarAction.BACK) }
+                Text(stringResource(R.string.saved_title), color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+                Spacer(Modifier.weight(1f))
+                ToolbarButton(R.drawable.ic_keyboard, R.string.toolbar_keyboard) { listener.onToolbar(ToolbarAction.KEYBOARD) }
+            }
             else -> {
-                when (state.panel) {
-                    Panel.KEYS, Panel.CLIPBOARD, Panel.DICTATION -> {
-                        ToolbarButton(
-                            R.drawable.ic_mic, R.string.toolbar_voice,
-                            active = state.panel == Panel.DICTATION,
-                        ) { listener.onToolbar(ToolbarAction.VOICE) }
-                        ToolbarButton(R.drawable.ic_auto_awesome, R.string.toolbar_fix) { listener.onToolbar(ToolbarAction.FIX) }
-                        ToolbarButton(
-                            R.drawable.ic_content_paste, R.string.toolbar_clipboard,
-                            active = state.panel == Panel.CLIPBOARD,
-                        ) { listener.onToolbar(ToolbarAction.CLIPBOARD) }
-                        ToolbarButton(R.drawable.ic_edit_note, R.string.toolbar_note) { listener.onToolbar(ToolbarAction.NOTE) }
-                    }
-                    Panel.SAVED -> {
-                        ToolbarButton(R.drawable.ic_arrow_back, R.string.toolbar_back) { listener.onToolbar(ToolbarAction.BACK) }
-                        Text(
-                            stringResource(R.string.saved_title),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = 16.sp,
-                        )
-                    }
-                    Panel.EMOJI -> EmojiTabs(state)
+                // Left (hardest to reach): the occasional "paste what you just copied", else settings.
+                val fresh = store.find(state.freshClip)
+                if (fresh != null && state.panel == Panel.KEYS) {
+                    Box(Modifier.padding(start = 4.dp)) { FreshChip(fresh, store) { listener.onFreshTap() } }
+                } else {
+                    ToolbarButton(R.drawable.ic_settings, R.string.toolbar_settings) { listener.onToolbar(ToolbarAction.SETTINGS) }
                 }
-                if (state.panel != Panel.EMOJI) Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                    val fresh = store.find(state.freshClip)
-                    when {
-                        message != null -> Text(
+                Box(Modifier.weight(1f).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                    if (message != null) {
+                        Text(
                             text = message,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        fresh != null && state.panel == Panel.KEYS -> FreshChip(fresh, store) { listener.onFreshTap() }
                     }
                 }
-                when (state.panel) {
-                    Panel.KEYS -> ToolbarButton(R.drawable.ic_settings, R.string.toolbar_settings) {
-                        listener.onToolbar(ToolbarAction.SETTINGS)
+                // Right, under the thumb: from least to most used.
+                ToolbarButton(R.drawable.ic_edit_note, R.string.toolbar_note) { listener.onToolbar(ToolbarAction.NOTE) }
+                ToolbarButton(
+                    R.drawable.ic_content_paste, R.string.toolbar_clipboard,
+                    active = state.panel == Panel.CLIPBOARD,
+                ) { listener.onToolbar(ToolbarAction.CLIPBOARD) }
+                ToolbarButton(R.drawable.ic_auto_awesome, R.string.toolbar_fix) { listener.onToolbar(ToolbarAction.FIX) }
+                MicButton(listener)
+            }
+        }
+    }
+}
+
+/**
+ * Tap: dictation in the language you speak. Hold ~0.5 s: a double tick, and the same dictation
+ * becomes Ukrainian → English. Recording starts the moment the finger touches the button.
+ */
+@Composable
+private fun MicButton(listener: KeyboardListener) {
+    var held by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .padding(start = 2.dp, end = 4.dp)
+            .height(36.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (held) colors.tertiaryContainer else colors.secondaryContainer)
+            .pointerInput(Unit) {
+                coroutineScope {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false).consume()
+                        listener.onDictation(DictationAction.START)
+                        val hold = launch {
+                            delay(MIC_HOLD_MS)
+                            held = true
+                            listener.onDictation(DictationAction.TRANSLATE)
+                        }
+                        do {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                        hold.cancel()
+                        held = false
                     }
-                    Panel.CLIPBOARD, Panel.SAVED -> ToolbarButton(R.drawable.ic_keyboard, R.string.toolbar_keyboard) {
-                        listener.onToolbar(ToolbarAction.KEYBOARD)
-                    }
-                    Panel.EMOJI, Panel.DICTATION -> Unit
                 }
+            }
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_mic),
+            contentDescription = stringResource(R.string.toolbar_voice),
+            tint = if (held) colors.onTertiaryContainer else colors.onSecondaryContainer,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+/** While dictating: cancel, the UA → EN mark, time, a live sound wave, and Done / Translate. */
+@Composable
+private fun RowScope.DictationBar(d: DictationState, listener: KeyboardListener) {
+    val colors = MaterialTheme.colorScheme
+    val accent = if (d.translate) colors.tertiary else colors.primary
+    ToolbarButton(R.drawable.ic_close, R.string.cancel) { listener.onDictation(DictationAction.CANCEL) }
+    if (d.translate) {
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.tertiaryContainer)
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+        ) { Text("UA → EN", fontSize = 12.sp, color = colors.onTertiaryContainer) }
+        Spacer(Modifier.width(6.dp))
+    }
+    val s = d.seconds.toInt()
+    Text("%d:%02d".format(s / 60, s % 60), fontSize = 13.sp, color = colors.onSurfaceVariant)
+    Row(
+        Modifier.weight(1f).height(32.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+    ) {
+        if (d.phase == DictationPhase.PROCESSING) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = accent)
+        } else {
+            d.levels.forEach { l ->
+                Box(
+                    Modifier
+                        .width(3.dp)
+                        .height((4 + 24 * l).dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(accent)
+                )
+            }
+        }
+    }
+    if (d.phase == DictationPhase.RECORDING) {
+        Box(
+            Modifier
+                .padding(end = 4.dp)
+                .height(36.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(if (d.translate) colors.tertiaryContainer else colors.secondaryContainer)
+                .clickable { listener.onDictation(DictationAction.FINISH) }
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                stringResource(if (d.translate) R.string.dict_translate else R.string.dict_done),
+                fontSize = 14.sp,
+                color = if (d.translate) colors.onTertiaryContainer else colors.onSecondaryContainer,
+            )
+        }
+    }
+}
+
+/** Above the toolbar: live Ukrainian while translating, then "↩ original / as spoken" for a while. */
+@Composable
+private fun DictationStrip(d: DictationState, listener: KeyboardListener) {
+    val undo = d.undo
+    LaunchedEffect(undo) {
+        if (undo != null) {
+            delay(10_000)
+            if (d.undo == undo) d.undo = null
+        }
+    }
+    val text = when {
+        d.translate && d.phase != DictationPhase.IDLE -> "UA: " + d.preview.ifEmpty { "…" }
+        undo != null -> undo.shown
+        else -> return
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .height(34.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            // Show the end of a long text: that is what was just said.
+            if (text.length > 90) "…" + text.takeLast(90) else text,
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (undo != null && d.phase == DictationPhase.IDLE) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .clickable { listener.onDictation(DictationAction.UNDO) }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(stringResource(undo.label), fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
             }
         }
     }
