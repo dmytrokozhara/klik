@@ -1,0 +1,11 @@
+name: Probe versions
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for p in com/google/ai/edge/litertlm/litertlm-android com/android/tools/build/gradle com/android/tools/r8; do
+            echo "== $p"; curl -s https://dl.google.com/android/maven2/$p/maven-metadata.xml | grep -o '<version>[^<]*</version>' | sed 's/<[^>]*>//g' | tail -25 | tr '\n' ' '; echo
+          done
+          echo "== gradle"; curl -s https://services.gradle.org/versions/current | head -c 300; echo
