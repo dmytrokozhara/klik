@@ -48,7 +48,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     private lateinit var haptics: Haptics
     private lateinit var state: KeyboardState
     private lateinit var languages: List<String>
-    private lateinit var store: ClipStore
+    private lateinit var clips: ClipStore
     private lateinit var clipboard: ClipboardManager
 
     /** When the "just copied" clip was copied; the chip is offered for [FRESH_MS]. */
@@ -71,7 +71,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             symbols = Layouts.load(this, Layouts.SYMBOLS),
             symbols2 = Layouts.load(this, Layouts.SYMBOLS2),
         )
-        store = ClipStore(this)
+        clips = ClipStore(this)
         // As the active keyboard, Klik may read the clipboard; it keeps history only on the phone.
         clipboard = getSystemService(ClipboardManager::class.java)
         clipboard.addPrimaryClipChangedListener(clipListener)
@@ -102,7 +102,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             }
             setContent {
                 KlikTheme {
-                    Keyboard(state, store, this@KlikIme)
+                    Keyboard(state, clips, this@KlikIme)
                 }
             }
         }
@@ -221,7 +221,9 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             else -> return false
         }
         return true
-    }(action: ToolbarAction) {
+    }
+
+    override fun onToolbar(action: ToolbarAction) {
         haptics.tap()
         when (action) {
             ToolbarAction.SETTINGS -> startActivity(
@@ -260,7 +262,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             state.selectedClip = null
             return
         }
-        val clip = store.find(id) ?: return
+        val clip = clips.find(id) ?: return
         if (paste(clip)) state.panel = Panel.KEYS
     }
 
@@ -271,7 +273,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
 
     override fun onFreshTap() {
         haptics.tap()
-        val clip = store.find(state.freshClip) ?: return
+        val clip = clips.find(state.freshClip) ?: return
         if (paste(clip)) state.freshClip = null
     }
 
@@ -284,15 +286,15 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         haptics.tap()
         val id = state.selectedClip
         when (action) {
-            ClipAction.PIN -> id?.let { store.pin(it) }
-            ClipAction.UNPIN -> id?.let { store.unpin(it) }
-            ClipAction.SAVE -> id?.let { store.save(it) }
+            ClipAction.PIN -> id?.let { clips.pin(it) }
+            ClipAction.UNPIN -> id?.let { clips.unpin(it) }
+            ClipAction.SAVE -> id?.let { clips.save(it) }
             ClipAction.DELETE -> id?.let {
-                store.delete(it)
+                clips.delete(it)
                 if (state.freshClip == it) state.freshClip = null
             }
             ClipAction.RENAME -> {
-                val clip = store.find(id) ?: return
+                val clip = clips.find(id) ?: return
                 state.editingClip = clip.id
                 state.editingText = clip.name.orEmpty()
                 state.layer = Layer.LETTERS
@@ -300,7 +302,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             }
             ClipAction.CANCEL -> Unit
             ClipAction.RENAME_DONE -> {
-                state.editingClip?.let { store.rename(it, state.editingText) }
+                state.editingClip?.let { clips.rename(it, state.editingText) }
                 state.editingClip = null
                 state.panel = Panel.SAVED
             }
@@ -329,15 +331,15 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         val imageMime = (0 until desc.mimeTypeCount).map { desc.getMimeType(it) }.firstOrNull { it.startsWith("image/") }
         if (uri != null && imageMime != null) {
             val source = uri.toString()
-            store.hasSource(source)?.let { markFresh(it.id); return }
+            clips.hasSource(source)?.let { markFresh(it.id); return }
             lifecycleScope.launch {
-                val copied = withContext(Dispatchers.IO) { store.copyImage(uri, imageMime) } ?: return@launch
-                markFresh(store.addImage(copied.first, copied.second, source).id)
+                val copied = withContext(Dispatchers.IO) { clips.copyImage(uri, imageMime) } ?: return@launch
+                markFresh(clips.addImage(copied.first, copied.second, source).id)
             }
         } else {
             val text = item.text?.toString() ?: return
             if (text.isBlank()) return
-            markFresh(store.addText(text).id)
+            markFresh(clips.addText(text).id)
         }
     }
 
@@ -351,10 +353,10 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         val ic = currentInputConnection ?: return false
         if (!clip.isImage) {
             ic.commitText(clip.text.orEmpty(), 1)
-            store.markUsed(clip.id)
+            clips.markUsed(clip.id)
             return true
         }
-        val file = store.fileOf(clip)
+        val file = clips.fileOf(clip)
         val mime = clip.mime ?: "image/png"
         val accepted = currentInputEditorInfo?.contentMimeTypes
             ?.any { ClipDescription.compareMimeTypes(mime, it) } == true
@@ -369,7 +371,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             state.message = getString(R.string.clip_image_not_supported)
             return false
         }
-        store.markUsed(clip.id)
+        clips.markUsed(clip.id)
         return true
     }
 
