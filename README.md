@@ -1,0 +1,82 @@
+# Klik
+
+An Android keyboard that types exactly what you press.
+
+No word suggestions. No autocorrect. No tracking. Built and tuned on a Google Pixel 11 Pro, works on any phone with Android 12 or newer.
+
+**[Download the latest APK](https://github.com/dmytrokozhara/klik/releases/download/latest/klik.apk)**
+
+## Why
+
+Stock keyboards keep "fixing" what you type and get glitchy with every update. Klik does the opposite: the keys type what they say, and anything smart only happens when you press a button for it.
+
+## Principles
+
+- **What you press is what you get.** No suggestions, no autocorrect, no surprise changes.
+- **Smart features are opt-in, per press.** Voice, text fixing and translation run only when you tap their button, and always show you the change before applying it.
+- **Your keys, your API.** Cloud features will use *your own* Gemini or Claude API key, stored encrypted on the phone. No Klik server in the middle.
+- **Nothing leaves the phone unless you ask.** Version 0.1 does not even have internet permission.
+
+## Status
+
+| Feature | Status |
+|---|---|
+| Ukrainian and English layouts, numbers and symbols | ✅ 0.1 |
+| Long press for digits and extra letters (ґ, ', !, ?) | ✅ 0.1 |
+| Crisp key vibration (Pixel haptic primitives) | ✅ 0.1 |
+| Material You colours, light and dark | ✅ 0.1 |
+| Enter key follows the app (send, search, next, done) | ✅ 0.1 |
+| Optional capital letter at sentence start (off by default) | ✅ 0.1 |
+| Clipboard with pinned items and folders | 🔜 |
+| Voice input: Android speech recognition + Gemini cleanup | 🔜 |
+| ✦ Fix text with Gemini or Claude, with preview | 🔜 |
+| Copied message → translation and reply options | 🔜 |
+| Save a note to your wiki / any webhook (title, date, source app) | 🔜 |
+
+## Install
+
+1. Download [klik.apk](https://github.com/dmytrokozhara/klik/releases/download/latest/klik.apk) on your phone and open it. Allow installing from your browser if Android asks.
+2. Open **Klik** from the app list.
+3. Tap **Open keyboard settings** and turn Klik on.
+4. Tap **Choose keyboard** and pick Klik.
+
+Tips: tap the globe to switch language, long-press the globe to switch to another keyboard. Double-tap Shift for Caps Lock.
+
+## Add a language
+
+Layouts are JSON files in [`app/src/main/assets/layouts`](app/src/main/assets/layouts). Copy `en.json`, change the keys, open a pull request. No code needed.
+
+```json
+{
+  "id": "pl",
+  "name": "Polski",
+  "abc": "ABC",
+  "rows": [
+    ["q:1", "w:2", "e:ę", "..."],
+    ["{shift}", "z:ż", "...", "{bksp}"],
+    ["{sym}", ",:?", "{lang}", "{space:4}", ".:!", "{enter}"]
+  ]
+}
+```
+
+- `"q"` types q. `"q:1"` types q and 1 on long press.
+- Special keys: `{shift}` `{bksp}` `{sym}` `{lang}` `{space}` `{enter}` `{gap}`. Add a width with `{space:4}`; a letter key is 1.
+- For a key whose character is `:` or anything unusual, use the object form: `{"k": ":", "alt": ";", "w": 1}`.
+
+## Build
+
+```bash
+./gradlew assembleRelease
+```
+
+Every push to `main` is built by GitHub Actions and published as the [latest release](https://github.com/dmytrokozhara/klik/releases/tag/latest).
+
+Kotlin + Jetpack Compose, written from scratch. Icons are [Material Symbols](https://fonts.google.com/icons) (Apache-2.0).
+
+### Signing
+
+Builds are signed with a key that is committed to this repo (`signing/`), so a new APK always installs over the old one. That also means anyone could sign an APK with the same key: **only install Klik from this repository's releases.** A private release key will replace it before any store release.
+
+## License
+
+[Apache-2.0](LICENSE)

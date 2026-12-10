@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_title">Клавіатура Klik</string>
+    <string name="setup_subtitle">Друкує рівно те, що ви натискаєте. Без підказок і автокорекції.</string>
+    <string name="setup_step_enable">1. Увімкніть Klik</string>
+    <string name="setup_step_enable_done">1. Klik увімкнено ✓</string>
+    <string name="setup_step_enable_button">Відкрити налаштування клавіатур</string>
+    <string name="setup_step_select">2. Оберіть Klik основною</string>
+    <string name="setup_step_select_done">2. Klik — ваша клавіатура ✓</string>
+    <string name="setup_step_select_button">Обрати клавіатуру</string>
+    <string name="setup_test_hint">Спробуйте тут</string>
+
+    <string name="settings_title">Налаштування</string>
+    <string name="settings_haptics">Вібрація при натисканні</string>
+    <string name="settings_autocap">Велика літера на початку речення</string>
+    <string name="settings_autocap_summary">Лише вмикає Shift. Ніколи не змінює те, що ви надрукували.</string>
+
+    <string name="toolbar_voice">Голосовий ввід</string>
+    <string name="toolbar_fix">Виправити текст</string>
+    <string name="toolbar_clipboard">Буфер обміну</string>
+    <string name="toolbar_note">Зберегти нотатку</string>
+    <string name="toolbar_settings">Налаштування</string>
+    <string name="toolbar_hide">Сховати клавіатуру</string>
+    <string name="toolbar_coming_soon">Буде в наступній версії</string>
+
+    <string name="key_shift">Shift</string>
+    <string name="key_delete">Видалити</string>
+    <string name="key_enter">Enter</string>
+    <string name="key_language">Змінити мову</string>
+</resources>
