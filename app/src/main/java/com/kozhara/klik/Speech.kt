@@ -303,8 +303,8 @@ enum class SpeechModel(val title: String, val url: String, val file: String, val
     ),
     GEMMA_E4B(
         "Gemma 4 E4B",
-        "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-gpu.litertlm",
-        "gemma-4-E4B-it-gpu.litertlm", 3700,
+        "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm",
+        "gemma-4-E4B-it.litertlm", 3654,
     ),
 }
 
@@ -312,6 +312,15 @@ enum class SpeechModel(val title: String, val url: String, val file: String, val
 class ModelFiles(private val context: Context) {
     private val dm = context.getSystemService(DownloadManager::class.java)
     private val sp = context.getSharedPreferences("klik_models", Context.MODE_PRIVATE)
+
+    init {
+        // Files Klik used before and no longer needs (the GPU-only E4B build ignored audio).
+        OBSOLETE.forEach { File(context.getExternalFilesDir("models"), it).delete() }
+    }
+
+    companion object {
+        private val OBSOLETE = listOf("gemma-4-E4B-it-gpu.litertlm")
+    }
 
     fun file(m: SpeechModel): File = File(context.getExternalFilesDir("models"), m.file)
 
