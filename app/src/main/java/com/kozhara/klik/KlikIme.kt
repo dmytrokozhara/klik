@@ -352,6 +352,38 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         }
     }
 
+    override fun onClipAction(action: ClipAction) {
+        haptics.tap()
+        val id = state.selectedClip
+        when (action) {
+            ClipAction.PIN -> id?.let { clips.pin(it) }
+            ClipAction.UNPIN -> id?.let { clips.unpin(it) }
+            ClipAction.SAVE -> id?.let { clips.save(it) }
+            ClipAction.DELETE -> id?.let {
+                clips.delete(it)
+                if (state.freshClip == it) state.freshClip = null
+            }
+            ClipAction.RENAME -> {
+                val clip = clips.find(id) ?: return
+                state.editingClip = clip.id
+                state.editingText = clip.name.orEmpty()
+                state.layer = Layer.LETTERS
+                state.panel = Panel.KEYS
+            }
+            ClipAction.CANCEL -> Unit
+            ClipAction.RENAME_DONE -> {
+                state.editingClip?.let { clips.rename(it, state.editingText) }
+                state.editingClip = null
+                state.panel = Panel.SAVED
+            }
+            ClipAction.RENAME_CANCEL -> {
+                state.editingClip = null
+                state.panel = Panel.SAVED
+            }
+        }
+        state.selectedClip = null
+    }
+
     // ---- clipboard ----
 
     private fun readClipboard() {
