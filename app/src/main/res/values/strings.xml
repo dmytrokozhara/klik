@@ -29,8 +29,6 @@
     <string name="key_delete">Delete</string>
     <string name="key_enter">Enter</string>
     <string name="key_language">Switch language</string>
-    <string name="subtype_uk">Ukrainian</string>
-    <string name="subtype_en">English</string>
     <string name="toolbar_back">Back</string>
     <string name="toolbar_keyboard">Keyboard</string>
     <string name="key_emoji">Emoji</string>
@@ -92,4 +90,12 @@
     <string name="voice_gemini_note">Optional. Your own key from aistudio.google.com; audio goes to Google only when Gemini is selected.</string>
     <string name="voice_bench">Speech test bench</string>
     <string name="voice_bench_summary">Compare recognisers on one recording</string>
+    <string name="subtype_uk">Ukrainian</string>
+    <string name="subtype_en">English</string>
+    <string name="subtype_de">German</string>
+    <string name="subtype_fr">French</string>
+    <string name="subtype_es">Spanish</string>
+    <string name="subtype_pl">Polish</string>
+    <string name="subtype_it">Italian</string>
+    <string name="subtype_pt">Portuguese</string>
 </resources>

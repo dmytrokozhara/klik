@@ -27,8 +27,6 @@
     <string name="key_delete">Видалити</string>
     <string name="key_enter">Enter</string>
     <string name="key_language">Змінити мову</string>
-    <string name="subtype_uk">Українська</string>
-    <string name="subtype_en">Англійська</string>
     <string name="toolbar_back">Назад</string>
     <string name="toolbar_keyboard">Клавіатура</string>
     <string name="key_emoji">Емодзі</string>
@@ -90,4 +88,12 @@
     <string name="voice_gemini_note">Необов’язково. Ваш ключ з aistudio.google.com; звук іде в Google, лише коли вибрано Gemini.</string>
     <string name="voice_bench">Тестовий стенд</string>
     <string name="voice_bench_summary">Порівняти розпізнавачі на одному записі</string>
+    <string name="subtype_uk">Українська</string>
+    <string name="subtype_en">Англійська</string>
+    <string name="subtype_de">Німецька</string>
+    <string name="subtype_fr">Французька</string>
+    <string name="subtype_es">Іспанська</string>
+    <string name="subtype_pl">Польська</string>
+    <string name="subtype_it">Італійська</string>
+    <string name="subtype_pt">Португальська</string>
 </resources>

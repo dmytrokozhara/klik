@@ -47,7 +47,9 @@ Tips: switch language with Android's own language button (bottom right, under th
 
 ## Add a language
 
-Layouts are JSON files in [`app/src/main/assets/layouts`](app/src/main/assets/layouts). Copy `en.json`, change the keys, open a pull request. No code needed.
+Klik ships Ukrainian, English, German, French, Spanish, Polish, Italian and Portuguese. Turn languages on in Android: Settings → System → Keyboard → On-screen keyboard → Klik.
+
+Layouts are JSON files in [`app/src/main/assets/layouts`](app/src/main/assets/layouts). To add one: copy `en.json` and change the keys, add a `<subtype>` for it in [`res/xml/method.xml`](app/src/main/res/xml/method.xml) with a new `subtypeId`, and its name as `subtype_<id>` in the strings files. No Kotlin code needed.
 
 ```json
 {

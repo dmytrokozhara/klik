@@ -80,11 +80,19 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         EmojiData.recent(this)
     }
 
-    /** Ukrainian first, then English, then any other layout files, alphabetically. */
+    /**
+     * The languages the user turned on for Klik in Android's settings, in Klik's order.
+     * Falls back to Ukrainian and English if Android reports none.
+     */
     private fun orderedLanguages(): List<String> {
         val all = Layouts.available(this)
-        val preferred = listOf("uk", "en").filter { it in all }
-        return preferred + (all - preferred.toSet())
+        val imm = getSystemService(InputMethodManager::class.java)
+        val imi = imm.inputMethodList.firstOrNull { it.packageName == packageName }
+        val enabled = imi?.let { imm.getEnabledInputMethodSubtypeList(it, true) }.orEmpty()
+            .mapNotNull { it.getExtraValueOf("layout") }
+            .filter { it in all }
+            .distinct()
+        return enabled.ifEmpty { listOf("uk", "en").filter { it in all } }
     }
 
     override fun onCreateInputView(): View {
@@ -114,6 +122,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         haptics.enabled = prefs.haptics
+        languages = orderedLanguages()
         state.enter = enterKind(info)
         state.layer = when (info.inputType and InputType.TYPE_MASK_CLASS) {
             InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME -> Layer.SYMBOLS

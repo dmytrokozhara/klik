@@ -1,24 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Each language is a subtype, so the system language button (bottom right) switches between them.
-     overridesImplicitlyEnabledSubtype makes all of them enabled by default.
-     isAsciiCapable on English tells Android that Klik can type Latin text on its own, so the
-     system lets the user turn Gboard off (it keeps at least one such keyboard enabled). -->
+<!-- One subtype per layout in assets/layouts. They show up in Android's language list for Klik
+     (Settings → Keyboard → Klik), where the user turns languages on; the system language button
+     and a long press on space switch between the ones turned on. Android turns on the one that
+     matches the phone's language by default. isAsciiCapable marks Latin layouts, which lets the
+     user switch Gboard off. A fixed subtypeId keeps the user's choices across updates. -->
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
     android:settingsActivity="com.kozhara.klik.SettingsActivity"
     android:supportsSwitchingToNextInputMethod="true">
     <subtype
         android:label="@string/subtype_uk"
+        android:subtypeId="1263272192"
         android:imeSubtypeLocale="uk_UA"
         android:languageTag="uk-UA"
         android:imeSubtypeMode="keyboard"
-        android:imeSubtypeExtraValue="layout=uk"
-        android:overridesImplicitlyEnabledSubtype="true" />
+        android:imeSubtypeExtraValue="layout=uk" />
     <subtype
         android:label="@string/subtype_en"
+        android:subtypeId="1263272193"
         android:imeSubtypeLocale="en_GB"
         android:languageTag="en-GB"
         android:imeSubtypeMode="keyboard"
         android:imeSubtypeExtraValue="layout=en"
-        android:isAsciiCapable="true"
-        android:overridesImplicitlyEnabledSubtype="true" />
+        android:isAsciiCapable="true" />
+    <subtype
+        android:label="@string/subtype_de"
+        android:subtypeId="1263272194"
+        android:imeSubtypeLocale="de_DE"
+        android:languageTag="de-DE"
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeExtraValue="layout=de"
+        android:isAsciiCapable="true" />
+    <subtype
+        android:label="@string/subtype_fr"
+        android:subtypeId="1263272195"
+        android:imeSubtypeLocale="fr_FR"
+        android:languageTag="fr-FR"
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeExtraValue="layout=fr"
+        android:isAsciiCapable="true" />
+    <subtype
+        android:label="@string/subtype_es"
+        android:subtypeId="1263272196"
+        android:imeSubtypeLocale="es_ES"
+        android:languageTag="es-ES"
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeExtraValue="layout=es"
+        android:isAsciiCapable="true" />
+    <subtype
+        android:label="@string/subtype_pl"
+        android:subtypeId="1263272197"
+        android:imeSubtypeLocale="pl_PL"
+        android:languageTag="pl-PL"
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeExtraValue="layout=pl"
+        android:isAsciiCapable="true" />
+    <subtype
+        android:label="@string/subtype_it"
+        android:subtypeId="1263272198"
+        android:imeSubtypeLocale="it_IT"
+        android:languageTag="it-IT"
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeExtraValue="layout=it"
+        android:isAsciiCapable="true" />
+    <subtype
+        android:label="@string/subtype_pt"
+        android:subtypeId="1263272199"
+        android:imeSubtypeLocale="pt_PT"
+        android:languageTag="pt-PT"
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeExtraValue="layout=pt"
+        android:isAsciiCapable="true" />
 </input-method>
