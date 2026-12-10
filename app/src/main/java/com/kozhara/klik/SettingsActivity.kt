@@ -285,7 +285,7 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
                     trailing = {
                         if (model != null && (statuses[model] == "not downloaded" || statuses[model] == "download failed")) {
                             IconButton(onClick = { files.download(model) }) {
-                                Icon(painterResource(R.drawable.ic_download), downloadLabel, modifier = Modifier.size(24.dp))
+                                Icon(painterResource(R.drawable.ic_download), downloadLabel, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
                             }
                         }
                         RadioButton(selected = engine == choice.key, onClick = { engine = choice.key; prefs.speechEngine = choice.key })
