@@ -17,6 +17,17 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"
+        ndk {
+            // Pixel and every phone that can run these models is 64-bit ARM.
+            abiFilters += "arm64-v8a"
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     signingConfigs {
@@ -72,4 +83,5 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.emoji2:emoji2-emojipicker:1.4.0")
     implementation("com.google.mlkit:genai-prompt:1.0.0")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:latest.release")
 }

@@ -3,6 +3,8 @@
 
     <!-- Key-press vibration. Klik's own code makes no network requests; ML Kit (built-in AI check) adds INTERNET. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Dictation. The recording stays on the phone unless you run the cloud test. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:allowBackup="false"
@@ -19,6 +21,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- GPU acceleration for on-device models (LiteRT-LM). -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+
+        <activity
+            android:name=".SpeechLabActivity"
+            android:exported="false"
+            android:label="Speech test bench" />
 
         <!-- Shares copied images with the app you paste into. -->
         <provider

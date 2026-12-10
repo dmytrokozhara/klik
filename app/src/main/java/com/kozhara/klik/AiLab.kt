@@ -49,7 +49,7 @@ private const val SAMPLE =
         "виходить а ще треба буде підготувати презентацію для клієнта там де про реформери і ціни " +
         "ну ти зрозумів і скинь мені будь ласка останню версію кп"
 
-private fun cleanupPrompt(text: String) =
+internal fun cleanupPrompt(text: String) =
     "Fix spelling, grammar and punctuation in the dictated text below, and split it into sentences " +
         "and paragraphs where natural. Keep the original words, style and language. Do not add, remove " +
         "or rephrase anything else. Reply with the corrected text only.\n\nText:\n$text"
@@ -190,4 +190,45 @@ private suspend fun test(s: ModelSlot, text: String) {
         "Error: ${e.message}"
     }
     s.busy = false
+}
+
+/** Light clean-up of dictated text with the on-device Gemini Nano (Full or Fast). */
+object Nano {
+    private var full: GenerativeModel? = null
+    private var fast: GenerativeModel? = null
+
+    private fun model(useFull: Boolean): GenerativeModel =
+        if (useFull) {
+            full ?: Generation.getClient(generationConfig {
+                modelConfig = modelConfig {
+                    releaseStage = ModelReleaseStage.STABLE
+                    preference = ModelPreference.FULL
+                }
+            }).also { full = it }
+        } else {
+            fast ?: Generation.getClient(generationConfig {
+                modelConfig = modelConfig {
+                    releaseStage = ModelReleaseStage.STABLE
+                    preference = ModelPreference.FAST
+                }
+            }).also { fast = it }
+        }
+
+    /**
+     * Cleans [pieces] (e.g. one per recorded chunk) in groups that stay well under the model's
+     * input limit, and joins them back into one text.
+     */
+    suspend fun cleanup(pieces: List<String>, useFull: Boolean = true): String {
+        val groups = mutableListOf<StringBuilder>()
+        pieces.filter { it.isNotBlank() }.forEach { p ->
+            val last = groups.lastOrNull()
+            if (last == null || last.length + p.length > 1200) groups += StringBuilder(p) else last.append(' ').append(p)
+        }
+        val m = model(useFull)
+        val cleaned = mutableListOf<String>()
+        for (g in groups) {
+            cleaned += m.generateContent(cleanupPrompt(g.toString())).candidates.firstOrNull()?.text.orEmpty().trim()
+        }
+        return cleaned.joinToString("\n\n")
+    }
 }

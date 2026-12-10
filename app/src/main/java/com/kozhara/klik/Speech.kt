@@ -1,0 +1,325 @@
+package com.kozhara.klik
+
+import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.Context
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.net.Uri
+import android.util.Base64
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.sqrt
+
+const val SAMPLE_RATE = 16_000
+
+// ---------------- Recording ----------------
+
+/**
+ * Records 16 kHz mono PCM from the moment [start] is called, so no words are lost at the start.
+ * Keeps the whole recording in memory (10 minutes ≈ 19 MB).
+ */
+class PcmRecorder {
+    private var record: AudioRecord? = null
+    private var thread: Thread? = null
+    private val out = ByteArrayOutputStream()
+
+    @Volatile var level = 0f
+        private set
+
+    val isRecording: Boolean get() = record != null
+
+    val seconds: Double get() = synchronized(out) { out.size() / 2.0 / SAMPLE_RATE }
+
+    @SuppressLint("MissingPermission")
+    fun start() {
+        synchronized(out) { out.reset() }
+        val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val rec = AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, SAMPLE_RATE),
+        )
+        rec.startRecording()
+        record = rec
+        thread = Thread {
+            val buf = ShortArray(SAMPLE_RATE / 10)
+            val bytes = ByteBuffer.allocate(buf.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+            while (record != null) {
+                val n = rec.read(buf, 0, buf.size)
+                if (n <= 0) continue
+                bytes.clear()
+                var sum = 0.0
+                for (i in 0 until n) {
+                    bytes.putShort(buf[i])
+                    sum += buf[i] * buf[i].toDouble()
+                }
+                level = (sqrt(sum / n) / 8000.0).toFloat().coerceIn(0f, 1f)
+                synchronized(out) { out.write(bytes.array(), 0, n * 2) }
+            }
+        }.apply { start() }
+    }
+
+    /** Stops and returns the whole recording. */
+    fun stop(): ShortArray {
+        val rec = record ?: return ShortArray(0)
+        record = null
+        thread?.join(500)
+        rec.stop()
+        rec.release()
+        val raw = synchronized(out) { out.toByteArray() }
+        val shorts = ShortArray(raw.size / 2)
+        ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(shorts)
+        level = 0f
+        return shorts
+    }
+}
+
+object Audio {
+    /**
+     * Splits a long recording into pieces of at most [maxSec], cutting at the quietest
+     * moment (a breath or pause) between [minSec] and [maxSec], so words are not cut in half.
+     */
+    fun split(pcm: ShortArray, minSec: Int = 15, maxSec: Int = 28): List<ShortArray> {
+        val frame = SAMPLE_RATE * 30 / 1000
+        val energy = DoubleArray(pcm.size / frame) { f ->
+            var s = 0.0
+            for (i in f * frame until (f + 1) * frame) s += pcm[i] * pcm[i].toDouble()
+            s / frame
+        }
+        val window = 10 // 300 ms
+        val pieces = mutableListOf<ShortArray>()
+        var start = 0
+        while (pcm.size - start > maxSec * SAMPLE_RATE) {
+            val from = (start + minSec * SAMPLE_RATE) / frame
+            val to = minOf((start + maxSec * SAMPLE_RATE) / frame - window, energy.size - window)
+            var best = to
+            var bestE = Double.MAX_VALUE
+            for (f in from..to) {
+                var e = 0.0
+                for (k in 0 until window) e += energy[f + k]
+                if (e < bestE) { bestE = e; best = f }
+            }
+            val cut = (best + window / 2) * frame
+            pieces += pcm.copyOfRange(start, cut)
+            start = cut
+        }
+        if (pcm.size - start > SAMPLE_RATE / 2) pieces += pcm.copyOfRange(start, pcm.size)
+        return pieces
+    }
+
+    fun toFloat(pcm: ShortArray) = FloatArray(pcm.size) { pcm[it] / 32768f }
+
+    fun wav(pcm: ShortArray): ByteArray {
+        val data = pcm.size * 2
+        val b = ByteBuffer.allocate(44 + data).order(ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray()); b.putInt(36 + data); b.put("WAVE".toByteArray())
+        b.put("fmt ".toByteArray()); b.putInt(16); b.putShort(1); b.putShort(1)
+        b.putInt(SAMPLE_RATE); b.putInt(SAMPLE_RATE * 2); b.putShort(2); b.putShort(16)
+        b.put("data".toByteArray()); b.putInt(data)
+        pcm.forEach { b.putShort(it) }
+        return b.array()
+    }
+}
+
+// ---------------- Engines ----------------
+
+interface SpeechEngine : AutoCloseable {
+    suspend fun transcribe(pcm: ShortArray): String
+}
+
+object WhisperNative {
+    init {
+        System.loadLibrary("klikwhisper")
+    }
+
+    external fun init(modelPath: String): Long
+    external fun transcribe(handle: Long, samples: FloatArray, language: String, threads: Int): ByteArray
+    external fun free(handle: Long)
+}
+
+/** OpenAI Whisper through whisper.cpp, fully offline. */
+class WhisperEngine private constructor(private val handle: Long) : SpeechEngine {
+    private val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(4, 8)
+
+    override suspend fun transcribe(pcm: ShortArray): String = withContext(Dispatchers.Default) {
+        String(WhisperNative.transcribe(handle, Audio.toFloat(pcm), "uk", threads), Charsets.UTF_8).trim()
+    }
+
+    override fun close() = WhisperNative.free(handle)
+
+    companion object {
+        suspend fun load(path: String): WhisperEngine = withContext(Dispatchers.Default) {
+            val h = WhisperNative.init(path)
+            check(h != 0L) { "Whisper model failed to load" }
+            WhisperEngine(h)
+        }
+    }
+}
+
+/** Gemma 4 with audio input through LiteRT-LM, fully offline. */
+class GemmaEngine private constructor(private val engine: Engine) : SpeechEngine {
+    override suspend fun transcribe(pcm: ShortArray): String = withContext(Dispatchers.Default) {
+        engine.createConversation().use { conversation ->
+            conversation.sendMessage(
+                Contents.of(
+                    Content.AudioBytes(Audio.wav(pcm)),
+                    Content.Text(
+                        "Transcribe the following speech segment in Ukrainian into Ukrainian text. " +
+                            "Only output the transcription, with no newlines."
+                    ),
+                )
+            ).toString().trim()
+        }
+    }
+
+    override fun close() = engine.close()
+
+    companion object {
+        /** Tries the GPU first, then the CPU. */
+        suspend fun load(path: String): GemmaEngine = withContext(Dispatchers.Default) {
+            val gpu = runCatching {
+                Engine(EngineConfig(modelPath = path, backend = Backend.GPU(), audioBackend = Backend.CPU()))
+                    .also { it.initialize() }
+            }
+            val engine = gpu.getOrNull()
+                ?: Engine(EngineConfig(modelPath = path, backend = Backend.CPU(), audioBackend = Backend.CPU()))
+                    .also { it.initialize() }
+            GemmaEngine(engine)
+        }
+    }
+}
+
+/** Google Gemini in the cloud, with the user's own API key. Needs internet. */
+class GeminiCloudEngine(private val apiKey: String, private val model: String) : SpeechEngine {
+    override suspend fun transcribe(pcm: ShortArray): String = withContext(Dispatchers.IO) {
+        val body = JSONObject().put(
+            "contents", JSONArray().put(
+                JSONObject().put(
+                    "parts", JSONArray()
+                        .put(
+                            JSONObject().put(
+                                "inline_data", JSONObject()
+                                    .put("mime_type", "audio/wav")
+                                    .put("data", Base64.encodeToString(Audio.wav(pcm), Base64.NO_WRAP))
+                            )
+                        )
+                        .put(
+                            JSONObject().put(
+                                "text",
+                                "Transcribe this Ukrainian speech exactly as spoken, in Ukrainian. Output only the transcription."
+                            )
+                        )
+                )
+            )
+        )
+        val conn = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            .openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 120_000
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("x-goog-api-key", apiKey)
+            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            check(code in 200..299) { "Gemini HTTP $code: ${text.take(300)}" }
+            val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0)
+                .getJSONObject("content").getJSONArray("parts")
+            (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }.trim()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    override fun close() = Unit
+}
+
+// ---------------- Model files ----------------
+
+enum class SpeechModel(val title: String, val url: String, val file: String, val sizeMb: Int) {
+    WHISPER_TURBO(
+        "Whisper large-v3-turbo",
+        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
+        "ggml-large-v3-turbo-q5_0.bin", 547,
+    ),
+    GEMMA_E2B(
+        "Gemma 4 E2B",
+        "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
+        "gemma-4-E2B-it.litertlm", 2583,
+    ),
+    GEMMA_E4B(
+        "Gemma 4 E4B",
+        "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm",
+        "gemma-4-E4B-it.litertlm", 3654,
+    ),
+}
+
+/** Downloads big model files with Android's download manager (resumable, shows a notification). */
+class ModelFiles(private val context: Context) {
+    private val dm = context.getSystemService(DownloadManager::class.java)
+    private val sp = context.getSharedPreferences("klik_models", Context.MODE_PRIVATE)
+
+    fun file(m: SpeechModel): File = File(context.getExternalFilesDir("models"), m.file)
+
+    fun isReady(m: SpeechModel): Boolean = downloadId(m) == null && file(m).let { it.exists() && it.length() > 0 }
+
+    private fun downloadId(m: SpeechModel): Long? = sp.getLong(m.name, -1).takeIf { it >= 0 }
+
+    fun download(m: SpeechModel) {
+        file(m).delete()
+        val request = DownloadManager.Request(Uri.parse(m.url))
+            .setTitle("Klik: ${m.title}")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalFilesDir(context, "models", m.file)
+        sp.edit().putLong(m.name, dm.enqueue(request)).apply()
+    }
+
+    fun delete(m: SpeechModel) {
+        downloadId(m)?.let { dm.remove(it) }
+        sp.edit().remove(m.name).apply()
+        file(m).delete()
+    }
+
+    /** Human-readable state; also notices when a download has finished or failed. */
+    fun status(m: SpeechModel): String {
+        val id = downloadId(m) ?: return if (isReady(m)) "ready" else "not downloaded"
+        dm.query(DownloadManager.Query().setFilterById(id)).use { c ->
+            if (c == null || !c.moveToFirst()) {
+                sp.edit().remove(m.name).apply()
+                return if (isReady(m)) "ready" else "not downloaded"
+            }
+            val state = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            val done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+            val total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+            return when (state) {
+                DownloadManager.STATUS_SUCCESSFUL -> {
+                    sp.edit().remove(m.name).apply()
+                    "ready"
+                }
+                DownloadManager.STATUS_FAILED -> {
+                    sp.edit().remove(m.name).apply()
+                    "download failed"
+                }
+                DownloadManager.STATUS_PAUSED -> "paused (waiting for Wi-Fi or network)"
+                else -> if (total > 0) "downloading ${done * 100 / total}%" else "downloading…"
+            }
+        }
+    }
+}

@@ -176,6 +176,10 @@ private fun SettingsScreen(
         )
 
         Spacer(Modifier.height(16.dp))
+        val context = androidx.compose.ui.platform.LocalContext.current
+        Button(onClick = {
+            context.startActivity(Intent(context, SpeechLabActivity::class.java))
+        }) { Text("Open speech test bench") }
         AiLabSection()
     }
 }

@@ -20,7 +20,18 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_LANGUAGE, null)
         set(value) = sp.edit().putString(KEY_LANGUAGE, value).apply()
 
+    /** The user's own Gemini API key, only for the speech test bench (cloud is opt-in). */
+    var geminiKey: String
+        get() = sp.getString(KEY_GEMINI_KEY, "").orEmpty()
+        set(value) = sp.edit().putString(KEY_GEMINI_KEY, value).apply()
+
+    var geminiModel: String
+        get() = sp.getString(KEY_GEMINI_MODEL, "gemini-flash-latest").orEmpty()
+        set(value) = sp.edit().putString(KEY_GEMINI_MODEL, value).apply()
+
     companion object {
+        private const val KEY_GEMINI_KEY = "gemini_key"
+        private const val KEY_GEMINI_MODEL = "gemini_model"
         private const val KEY_HAPTICS = "haptics"
         private const val KEY_AUTOCAP = "autocap"
         private const val KEY_LANGUAGE = "language"
