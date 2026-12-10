@@ -174,6 +174,9 @@ private fun SettingsScreen(
             checked = autoCap,
             onChange = { autoCap = it; prefs.autoCapitalize = it },
         )
+
+        Spacer(Modifier.height(16.dp))
+        AiLabSection()
     }
 }
 
