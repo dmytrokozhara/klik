@@ -40,7 +40,7 @@ Stock keyboards keep "fixing" what you type and get glitchy with every update. K
 3. Tap **Open keyboard settings** and turn Klik on.
 4. Tap **Choose keyboard** and pick Klik.
 
-Tips: tap the globe to switch language, long-press the globe to switch to another keyboard. Double-tap Shift for Caps Lock.
+Tips: switch language with Android's own language button (bottom right, under the keyboard) or long-press the space bar. Hide the keyboard with Android's button bottom left. Double-tap Shift for Caps Lock.
 
 ## Add a language
 

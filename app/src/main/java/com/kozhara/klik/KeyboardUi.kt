@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 
 private val ROW_HEIGHT = 60.dp
 private val TOOLBAR_HEIGHT = 44.dp
+private val SYSTEM_BAR_HEIGHT = 48.dp
 private const val LONG_PRESS_MS = 350L
 private const val REPEAT_DELAY_MS = 400L
 private const val REPEAT_INTERVAL_MS = 50L
@@ -89,8 +90,10 @@ fun Keyboard(state: KeyboardState, listener: KeyboardListener) {
                 }
             }
         }
+        // Android draws its own bar here: hide keyboard on the left, language on the right.
+        // The reported inset only covers the gesture handle, so keep the bar's full height free.
         val navBar = with(LocalDensity.current) { state.navBarInset.toDp() }
-        Spacer(Modifier.height(navBar))
+        Spacer(Modifier.height(maxOf(navBar, SYSTEM_BAR_HEIGHT)))
     }
 }
 
@@ -125,7 +128,6 @@ private fun Toolbar(state: KeyboardState, listener: KeyboardListener) {
             }
         }
         ToolbarButton(R.drawable.ic_settings, R.string.toolbar_settings) { listener.onToolbar(ToolbarAction.SETTINGS) }
-        ToolbarButton(R.drawable.ic_keyboard_hide, R.string.toolbar_hide) { listener.onToolbar(ToolbarAction.HIDE) }
     }
 }
 
@@ -148,7 +150,7 @@ private fun ToolbarButton(@DrawableRes icon: Int, description: Int, onClick: () 
 }
 
 private fun hasLongAction(key: Key): Boolean =
-    (key.type == KeyType.CHAR && key.alt != null) || key.type == KeyType.LANG
+    (key.type == KeyType.CHAR && key.alt != null) || key.type == KeyType.LANG || key.type == KeyType.SPACE
 
 @Composable
 private fun KeyCell(

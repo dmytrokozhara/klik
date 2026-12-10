@@ -29,4 +29,6 @@
     <string name="key_delete">Delete</string>
     <string name="key_enter">Enter</string>
     <string name="key_language">Switch language</string>
+    <string name="subtype_uk">Ukrainian</string>
+    <string name="subtype_en">English</string>
 </resources>

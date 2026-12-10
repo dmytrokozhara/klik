@@ -1,4 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Each language is a subtype, so the system language button (bottom right) switches between them.
+     overridesImplicitlyEnabledSubtype makes all of them enabled by default. -->
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
     android:settingsActivity="com.kozhara.klik.SettingsActivity"
-    android:supportsSwitchingToNextInputMethod="true" />
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype
+        android:label="@string/subtype_uk"
+        android:imeSubtypeLocale="uk_UA"
+        android:languageTag="uk-UA"
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeExtraValue="layout=uk"
+        android:overridesImplicitlyEnabledSubtype="true" />
+    <subtype
+        android:label="@string/subtype_en"
+        android:imeSubtypeLocale="en_GB"
+        android:languageTag="en-GB"
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeExtraValue="layout=en"
+        android:overridesImplicitlyEnabledSubtype="true" />
+</input-method>

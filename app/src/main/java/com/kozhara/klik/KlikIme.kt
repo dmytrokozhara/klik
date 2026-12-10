@@ -8,6 +8,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputMethodSubtype
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -97,7 +98,25 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             else -> Layer.LETTERS
         }
         state.shift = Shift.OFF
+        applySubtype(getSystemService(InputMethodManager::class.java).currentInputMethodSubtype)
         updateAutoShift()
+    }
+
+    /** The system language button (bottom right) switched Klik's language. */
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        applySubtype(newSubtype)
+    }
+
+    private fun applySubtype(subtype: InputMethodSubtype?) {
+        val id = subtype?.getExtraValueOf("layout") ?: return
+        setLanguage(id)
+    }
+
+    private fun setLanguage(id: String) {
+        if (id !in languages || id == state.letters.id) return
+        state.letters = Layouts.load(this, id)
+        prefs.language = id
     }
 
     override fun onUpdateSelection(
@@ -131,7 +150,8 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
                 ic.commitText(text, 1)
                 if (state.shift == Shift.ONCE) state.shift = Shift.OFF
             }
-            KeyType.SPACE -> ic.commitText(" ", 1)
+            // Long press on space: next language (same as the system language button).
+            KeyType.SPACE -> if (long) nextLanguage() else ic.commitText(" ", 1)
             KeyType.BKSP -> ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
                 .also { ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL)) }
             KeyType.ENTER -> enter()
@@ -180,8 +200,13 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     private fun nextLanguage() {
         val i = languages.indexOf(state.letters.id)
         val next = languages[(i + 1) % languages.size]
-        state.letters = Layouts.load(this, next)
-        prefs.language = next
+        setLanguage(next)
+        // Tell the system too, so its language button continues from the right place.
+        val imm = getSystemService(InputMethodManager::class.java)
+        val imi = imm.inputMethodList.firstOrNull { it.packageName == packageName } ?: return
+        val subtype = (0 until imi.subtypeCount).map { imi.getSubtypeAt(it) }
+            .firstOrNull { it.getExtraValueOf("layout") == next } ?: return
+        runCatching { switchInputMethod(imi.id, subtype) }
     }
 
     /** Only switches Shift on at the start of a sentence, and only if the user turned it on. */

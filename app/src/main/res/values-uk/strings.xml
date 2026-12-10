@@ -27,4 +27,6 @@
     <string name="key_delete">Видалити</string>
     <string name="key_enter">Enter</string>
     <string name="key_language">Змінити мову</string>
+    <string name="subtype_uk">Українська</string>
+    <string name="subtype_en">Англійська</string>
 </resources>
