@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Each language is a subtype, so the system language button (bottom right) switches between them.
-     overridesImplicitlyEnabledSubtype makes all of them enabled by default. -->
+     overridesImplicitlyEnabledSubtype makes all of them enabled by default.
+     isAsciiCapable on English tells Android that Klik can type Latin text on its own, so the
+     system lets the user turn Gboard off (it keeps at least one such keyboard enabled). -->
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
     android:settingsActivity="com.kozhara.klik.SettingsActivity"
     android:supportsSwitchingToNextInputMethod="true">
@@ -17,5 +19,6 @@
         android:languageTag="en-GB"
         android:imeSubtypeMode="keyboard"
         android:imeSubtypeExtraValue="layout=en"
+        android:isAsciiCapable="true"
         android:overridesImplicitlyEnabledSubtype="true" />
 </input-method>
