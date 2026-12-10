@@ -29,8 +29,9 @@ Stock keyboards keep "fixing" what you type and get glitchy with every update. K
 | Optional capital letter at sentence start (off by default) | ✅ 0.1 |
 | Clipboard: 3 pinned, Saved (named templates), 30 recent, images too | ✅ 0.2 |
 | "Just copied" chip: paste a copied image or text in one tap | ✅ 0.2 |
-| Emoji panel (Google's emoji picker: recent, categories, skin tones) | ✅ 0.2 |
-| Voice input: Android speech recognition + Gemini cleanup | 🔜 |
+| Emoji panel in Google's order: recent, categories, skin tones (long press) | ✅ 0.2 |
+| Voice input, offline: instant start, up to 10+ minutes, recognised while you speak (Whisper large-v3-turbo; Gemma 4 E2B/E4B or Gemini cloud as options) | ✅ 0.4 |
+| Tidy-up of dictated text on the phone with Gemini Nano 4 (Full/Fast), preview before inserting | ✅ 0.4 |
 | ✦ Fix text with Gemini or Claude, with preview | 🔜 |
 | Copied message → translation and reply options | 🔜 |
 | Save a note to your wiki / any webhook (title, date, source app) | 🔜 |

@@ -15,7 +15,7 @@ enum class EnterKind { RETURN, SEND, SEARCH, GO, DONE }
 enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD, SAVED, BACK, DELETE }
 
 /** What fills the area under the toolbar. */
-enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI }
+enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI, DICTATION }
 
 enum class ClipAction { PIN, UNPIN, SAVE, DELETE, RENAME, CANCEL, RENAME_DONE, RENAME_CANCEL }
 
@@ -40,6 +40,8 @@ interface KeyboardListener {
     fun onFreshTap()
 
     fun onEmoji(emoji: String)
+
+    fun onDictation(action: DictationAction)
 }
 
 class KeyboardState(
@@ -56,6 +58,12 @@ class KeyboardState(
     var navBarInset by mutableIntStateOf(0)
 
     var panel by mutableStateOf(Panel.KEYS)
+
+    val dictation = DictationState()
+
+    /** Emoji panel: category to scroll to (set by the tabs), and the one currently in view. */
+    var emojiJump by mutableStateOf<Int?>(null)
+    var emojiGroup by mutableIntStateOf(0)
 
     /** Clipboard item whose actions are shown in the toolbar. */
     var selectedClip by mutableStateOf<Long?>(null)

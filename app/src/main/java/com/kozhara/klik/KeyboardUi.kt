@@ -78,7 +78,8 @@ fun Keyboard(state: KeyboardState, store: ClipStore, listener: KeyboardListener)
             Panel.KEYS -> KeyRows(state, listener)
             Panel.CLIPBOARD -> ClipboardPanel(state, store, listener, Modifier.height(PANEL_HEIGHT))
             Panel.SAVED -> SavedPanel(state, store, listener, Modifier.height(PANEL_HEIGHT))
-            Panel.EMOJI -> EmojiPanel(listener, Modifier.height(PANEL_HEIGHT))
+            Panel.EMOJI -> EmojiPanel(state, listener, Modifier.height(PANEL_HEIGHT))
+            Panel.DICTATION -> DictationPanel(state.dictation, listener, Modifier.height(PANEL_HEIGHT))
         }
         // Android draws its own bar here: hide keyboard on the left, language on the right.
         // The reported inset only covers the gesture handle, so keep the bar's full height free.
@@ -129,8 +130,11 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
             selected != null -> ClipActionBar(selected, listener)
             else -> {
                 when (state.panel) {
-                    Panel.KEYS, Panel.CLIPBOARD -> {
-                        ToolbarButton(R.drawable.ic_mic, R.string.toolbar_voice) { listener.onToolbar(ToolbarAction.VOICE) }
+                    Panel.KEYS, Panel.CLIPBOARD, Panel.DICTATION -> {
+                        ToolbarButton(
+                            R.drawable.ic_mic, R.string.toolbar_voice,
+                            active = state.panel == Panel.DICTATION,
+                        ) { listener.onToolbar(ToolbarAction.VOICE) }
                         ToolbarButton(R.drawable.ic_auto_awesome, R.string.toolbar_fix) { listener.onToolbar(ToolbarAction.FIX) }
                         ToolbarButton(
                             R.drawable.ic_content_paste, R.string.toolbar_clipboard,
@@ -146,11 +150,9 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
                             fontSize = 16.sp,
                         )
                     }
-                    Panel.EMOJI -> ToolbarButton(R.drawable.ic_keyboard, R.string.toolbar_keyboard) {
-                        listener.onToolbar(ToolbarAction.KEYBOARD)
-                    }
+                    Panel.EMOJI -> EmojiTabs(state)
                 }
-                Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                if (state.panel != Panel.EMOJI) Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
                     val fresh = store.find(state.freshClip)
                     when {
                         message != null -> Text(
@@ -170,9 +172,7 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
                     Panel.CLIPBOARD, Panel.SAVED -> ToolbarButton(R.drawable.ic_keyboard, R.string.toolbar_keyboard) {
                         listener.onToolbar(ToolbarAction.KEYBOARD)
                     }
-                    Panel.EMOJI -> ToolbarButton(R.drawable.ic_backspace, R.string.key_delete) {
-                        listener.onToolbar(ToolbarAction.DELETE)
-                    }
+                    Panel.EMOJI, Panel.DICTATION -> Unit
                 }
             }
         }

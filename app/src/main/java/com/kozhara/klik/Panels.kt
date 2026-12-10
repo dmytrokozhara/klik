@@ -1,13 +1,31 @@
 package com.kozhara.klik
 
 import android.graphics.BitmapFactory
-import android.view.ContextThemeWrapper
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,8 +57,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.emoji2.emojipicker.EmojiPickerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -352,16 +368,235 @@ fun RowScope.RenameBar(state: KeyboardState, listener: KeyboardListener) {
 
 // ---------------- Emoji ----------------
 
-/** Google's standard emoji picker: recent emoji, categories, skin tones. */
+/** Emoji panel like Gboard's: big emoji, 8 per row, section titles, ABC and delete at the bottom. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun EmojiPanel(listener: KeyboardListener, modifier: Modifier) {
-    AndroidView(
-        factory = { context ->
-            EmojiPickerView(ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault_DayNight)).apply {
-                emojiGridColumns = 9
-                setOnEmojiPickedListener { item -> listener.onEmoji(item.emoji) }
+fun EmojiPanel(state: KeyboardState, listener: KeyboardListener, modifier: Modifier) {
+    val context = LocalContext.current
+    val groups by produceState<List<EmojiGroup>>(emptyList()) {
+        value = withContext(Dispatchers.Default) { EmojiData.groups(context) }
+    }
+    val recent = EmojiData.recent(context)
+    val grid = rememberLazyGridState()
+    var alternates by remember { mutableStateOf<List<String>?>(null) }
+
+    // Index of each section title in the grid, for the tabs.
+    val sections = remember(groups, recent) {
+        val list = mutableListOf<Pair<Int, Int>>() // tab index -> grid index
+        var index = 0
+        if (recent.isNotEmpty()) { list += 0 to index; index += 1 + recent.size }
+        groups.forEachIndexed { i, g -> list += (i + 1) to index; index += 1 + g.items.size }
+        list
+    }
+    LaunchedEffect(state.emojiJump, sections) {
+        val tab = state.emojiJump ?: return@LaunchedEffect
+        sections.firstOrNull { it.first == tab }?.let { grid.scrollToItem(it.second) }
+        state.emojiJump = null
+    }
+    LaunchedEffect(grid, sections) {
+        snapshotFlow { grid.firstVisibleItemIndex }.collect { first ->
+            state.emojiGroup = sections.lastOrNull { it.second <= first }?.first ?: 0
+        }
+    }
+
+    Column(modifier.fillMaxWidth()) {
+        alternates?.let { alts ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .padding(horizontal = 6.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                    alts.forEach { e ->
+                        Box(
+                            Modifier.size(48.dp).clickable {
+                                listener.onEmoji(e)
+                                alternates = null
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(e, fontSize = 28.sp) }
+                    }
+                }
+                ToolbarButton(R.drawable.ic_close, R.string.cancel) { alternates = null }
             }
-        },
-        modifier = modifier.fillMaxWidth(),
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(8),
+            state = grid,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            if (recent.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) { EmojiTitle(R.string.emoji_recent) }
+                items(recent) { e -> EmojiCell(e, null, listener) { alternates = it } }
+            }
+            groups.forEach { g ->
+                item(span = { GridItemSpan(maxLineSpan) }) { EmojiTitle(g.title) }
+                items(g.items) { variants -> EmojiCell(variants.first(), variants.drop(1), listener) { alternates = it } }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { listener.onToolbar(ToolbarAction.KEYBOARD) }
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(state.letters.abcLabel, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+            }
+            Spacer(Modifier.weight(1f))
+            ToolbarButton(R.drawable.ic_backspace, R.string.key_delete) { listener.onToolbar(ToolbarAction.DELETE) }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun EmojiCell(emoji: String, alternates: List<String>?, listener: KeyboardListener, onAlternates: (List<String>) -> Unit) {
+    val hasAlts = !alternates.isNullOrEmpty()
+    Box(
+        Modifier
+            .height(48.dp)
+            .combinedClickable(
+                onClick = { listener.onEmoji(emoji) },
+                onLongClick = if (hasAlts) ({ onAlternates(listOf(emoji) + alternates!!) }) else null,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(emoji, fontSize = 30.sp)
+        if (hasAlts) {
+            Box(Modifier.fillMaxSize().padding(end = 4.dp, bottom = 4.dp), contentAlignment = Alignment.BottomEnd) {
+                Text("◢", fontSize = 7.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmojiTitle(title: Int) {
+    Text(
+        stringResource(title),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 10.dp, top = 12.dp, bottom = 6.dp),
     )
+}
+
+/** Category icons in place of the toolbar while the emoji panel is open. */
+@Composable
+fun RowScope.EmojiTabs(state: KeyboardState) {
+    val icons = listOf(R.drawable.ic_schedule) + EmojiData.ICONS
+    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+        icons.forEachIndexed { i, icon ->
+            val active = state.emojiGroup == i
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                    .clickable { state.emojiJump = i },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(icon), null,
+                    tint = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+// ---------------- Dictation ----------------
+
+@Composable
+fun DictationPanel(d: DictationState, listener: KeyboardListener, modifier: Modifier) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        when (d.phase) {
+            DictationPhase.RECORDING -> {
+                Spacer(Modifier.weight(1f))
+                val s = d.seconds.toInt()
+                Text(
+                    "● %d:%02d".format(s / 60, s % 60),
+                    fontSize = 32.sp, color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier.fillMaxWidth(0.7f).height(6.dp).clip(RoundedCornerShape(3.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                ) {
+                    Box(Modifier.fillMaxWidth(d.level).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    d.status.ifEmpty { stringResource(R.string.dict_listening) },
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = { listener.onDictation(DictationAction.CANCEL) }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    Button(onClick = { listener.onDictation(DictationAction.FINISH) }) {
+                        Text(stringResource(R.string.dict_done))
+                    }
+                }
+            }
+            DictationPhase.PROCESSING -> {
+                Spacer(Modifier.weight(1f))
+                CircularProgressIndicator()
+                Spacer(Modifier.height(16.dp))
+                Text(d.status, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                OutlinedButton(onClick = { listener.onDictation(DictationAction.CANCEL) }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+            DictationPhase.RESULT, DictationPhase.IDLE -> {
+                if (d.status.isNotEmpty()) {
+                    Text(d.status, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp),
+                ) {
+                    Text(d.cleaned ?: d.raw, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { listener.onDictation(DictationAction.CANCEL) }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    if (d.cleaned != null && d.cleaned != d.raw) {
+                        OutlinedButton(onClick = { listener.onDictation(DictationAction.INSERT_RAW) }) {
+                            Text(stringResource(R.string.dict_insert_raw))
+                        }
+                    }
+                    if ((d.cleaned ?: d.raw).isNotBlank()) {
+                        Button(onClick = { listener.onDictation(DictationAction.INSERT) }) {
+                            Text(stringResource(R.string.dict_insert))
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

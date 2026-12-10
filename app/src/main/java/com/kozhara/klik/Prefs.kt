@@ -29,7 +29,19 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_GEMINI_MODEL, "gemini-flash-latest").orEmpty()
         set(value) = sp.edit().putString(KEY_GEMINI_MODEL, value).apply()
 
+    /** Recogniser for dictation, see [SpeechChoice]. */
+    var speechEngine: String
+        get() = sp.getString(KEY_SPEECH, SpeechChoice.WHISPER.key).orEmpty()
+        set(value) = sp.edit().putString(KEY_SPEECH, value).apply()
+
+    /** Clean-up after dictation: "full", "fast" (Gemini Nano variants) or "off". */
+    var cleanup: String
+        get() = sp.getString(KEY_CLEANUP, "full").orEmpty()
+        set(value) = sp.edit().putString(KEY_CLEANUP, value).apply()
+
     companion object {
+        private const val KEY_SPEECH = "speech_engine"
+        private const val KEY_CLEANUP = "cleanup"
         private const val KEY_GEMINI_KEY = "gemini_key"
         private const val KEY_GEMINI_MODEL = "gemini_model"
         private const val KEY_HAPTICS = "haptics"

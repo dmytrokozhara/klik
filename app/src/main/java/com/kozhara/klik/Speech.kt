@@ -17,7 +17,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -31,23 +30,28 @@ const val SAMPLE_RATE = 16_000
 
 /**
  * Records 16 kHz mono PCM from the moment [start] is called, so no words are lost at the start.
- * Keeps the whole recording in memory (10 minutes ≈ 19 MB).
+ * Keeps the whole recording in memory (10 minutes ≈ 19 MB); [slice] reads parts of it while
+ * recording continues.
  */
 class PcmRecorder {
     private var record: AudioRecord? = null
     private var thread: Thread? = null
-    private val out = ByteArrayOutputStream()
+    private val lock = Any()
+    private var data = ShortArray(SAMPLE_RATE * 60)
+    private var size = 0
 
     @Volatile var level = 0f
         private set
 
     val isRecording: Boolean get() = record != null
 
-    val seconds: Double get() = synchronized(out) { out.size() / 2.0 / SAMPLE_RATE }
+    val sampleCount: Int get() = synchronized(lock) { size }
+
+    val seconds: Double get() = sampleCount / SAMPLE_RATE.toDouble()
 
     @SuppressLint("MissingPermission")
     fun start() {
-        synchronized(out) { out.reset() }
+        synchronized(lock) { size = 0 }
         val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
@@ -57,21 +61,23 @@ class PcmRecorder {
         record = rec
         thread = Thread {
             val buf = ShortArray(SAMPLE_RATE / 10)
-            val bytes = ByteBuffer.allocate(buf.size * 2).order(ByteOrder.LITTLE_ENDIAN)
             while (record != null) {
                 val n = rec.read(buf, 0, buf.size)
                 if (n <= 0) continue
-                bytes.clear()
                 var sum = 0.0
-                for (i in 0 until n) {
-                    bytes.putShort(buf[i])
-                    sum += buf[i] * buf[i].toDouble()
-                }
+                for (i in 0 until n) sum += buf[i] * buf[i].toDouble()
                 level = (sqrt(sum / n) / 8000.0).toFloat().coerceIn(0f, 1f)
-                synchronized(out) { out.write(bytes.array(), 0, n * 2) }
+                synchronized(lock) {
+                    if (size + n > data.size) data = data.copyOf(maxOf(data.size * 2, size + n))
+                    System.arraycopy(buf, 0, data, size, n)
+                    size += n
+                }
             }
         }.apply { start() }
     }
+
+    /** Samples from [from] up to what has been recorded so far. */
+    fun slice(from: Int): ShortArray = synchronized(lock) { data.copyOfRange(from.coerceAtMost(size), size) }
 
     /** Stops and returns the whole recording. */
     fun stop(): ShortArray {
@@ -80,11 +86,8 @@ class PcmRecorder {
         thread?.join(500)
         rec.stop()
         rec.release()
-        val raw = synchronized(out) { out.toByteArray() }
-        val shorts = ShortArray(raw.size / 2)
-        ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(shorts)
         level = 0f
-        return shorts
+        return synchronized(lock) { data.copyOf(size) }
     }
 }
 

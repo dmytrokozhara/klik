@@ -24,6 +24,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +48,9 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val prefs = Prefs(this)
+        if (intent.getBooleanExtra(EXTRA_ASK_MIC, false)) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
+        }
         setContent {
             KlikTheme {
                 SettingsScreen(
@@ -74,6 +78,10 @@ class SettingsActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         // The keyboard picker is a dialog, so we only get focus back, not onResume.
         if (hasFocus) refresh++
+    }
+
+    companion object {
+        const val EXTRA_ASK_MIC = "ask_mic"
     }
 
     private fun isEnabled(): Boolean =
@@ -176,10 +184,8 @@ private fun SettingsScreen(
         )
 
         Spacer(Modifier.height(16.dp))
-        val context = androidx.compose.ui.platform.LocalContext.current
-        Button(onClick = {
-            context.startActivity(Intent(context, SpeechLabActivity::class.java))
-        }) { Text("Open speech test bench") }
+        VoiceSettings(prefs, refresh)
+        Spacer(Modifier.height(16.dp))
         AiLabSection()
     }
 }
@@ -194,5 +200,60 @@ private fun SwitchRow(title: String, summary: String?, checked: Boolean, onChang
             }
         }
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun VoiceSettings(prefs: Prefs, refresh: Int) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val files = remember { ModelFiles(context) }
+    var engine by remember { mutableStateOf(prefs.speechEngine) }
+    var cleanup by remember { mutableStateOf(prefs.cleanup) }
+    val micAllowed = remember(refresh) {
+        context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+    Text(
+        stringResource(R.string.voice_title),
+        style = MaterialTheme.typography.titleLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    if (!micAllowed) {
+        Button(onClick = {
+            (context as? ComponentActivity)?.requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
+        }) { Text(stringResource(R.string.voice_mic)) }
+    }
+    Text(stringResource(R.string.voice_engine), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+    SpeechChoice.entries.forEach { choice ->
+        val model = choice.model
+        val label = when (choice) {
+            SpeechChoice.WHISPER -> "Whisper large-v3-turbo · offline"
+            SpeechChoice.GEMMA_E2B -> "Gemma 4 E2B · offline"
+            SpeechChoice.GEMMA_E4B -> "Gemma 4 E4B · offline"
+            SpeechChoice.GEMINI -> "Gemini · cloud, your key"
+        }
+        val note = remember(refresh) {
+            if (model == null) (if (prefs.geminiKey.isBlank()) "no key yet" else "key saved")
+            else if (files.isReady(model)) "downloaded" else "not downloaded"
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = engine == choice.key, onClick = { engine = choice.key; prefs.speechEngine = choice.key })
+            Column {
+                Text(label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                Text(note, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    OutlinedButton(onClick = {
+        context.startActivity(Intent(context, SpeechLabActivity::class.java))
+    }) { Text(stringResource(R.string.voice_models)) }
+
+    Text(stringResource(R.string.voice_cleanup), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+    listOf("full" to "Gemini Nano 4 Full", "fast" to "Gemini Nano 4 Fast", "off" to "Off").forEach { (key, label) ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = cleanup == key, onClick = { cleanup = key; prefs.cleanup = key })
+            Text(label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+        }
     }
 }

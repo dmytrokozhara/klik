@@ -86,7 +86,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel:2.8.7")
     implementation("androidx.savedstate:savedstate-ktx:1.2.1")
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.emoji2:emoji2-emojipicker:1.4.0")
     implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:latest.release")
 }
