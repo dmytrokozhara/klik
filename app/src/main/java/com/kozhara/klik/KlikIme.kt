@@ -5,6 +5,7 @@ import android.inputmethodservice.InputMethodService
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.platform.ComposeView
@@ -73,6 +74,12 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             setViewTreeLifecycleOwner(this@KlikIme)
             setViewTreeViewModelStoreOwner(this@KlikIme)
             setViewTreeSavedStateRegistryOwner(this@KlikIme)
+            // The system draws its navigation bar (back, keyboard switcher) over the keyboard window;
+            // remember its height so the last row of keys sits above it.
+            setOnApplyWindowInsetsListener { _, insets ->
+                state.navBarInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                insets
+            }
             setContent {
                 KlikTheme {
                     Keyboard(state, this@KlikIme)

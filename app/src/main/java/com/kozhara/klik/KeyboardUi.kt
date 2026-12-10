@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +46,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val ROW_HEIGHT = 54.dp
+private val ROW_HEIGHT = 60.dp
 private val TOOLBAR_HEIGHT = 44.dp
 private const val LONG_PRESS_MS = 350L
 private const val REPEAT_DELAY_MS = 400L
@@ -88,6 +89,8 @@ fun Keyboard(state: KeyboardState, listener: KeyboardListener) {
                 }
             }
         }
+        val navBar = with(LocalDensity.current) { state.navBarInset.toDp() }
+        Spacer(Modifier.height(navBar))
     }
 }
 
@@ -176,7 +179,7 @@ private fun KeyCell(
         modifier
             .fillMaxHeight()
             .padding(horizontal = 3.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(background)
             .pointerInput(Unit) {
                 coroutineScope {
@@ -228,20 +231,15 @@ private fun KeyContent(key: Key, state: KeyboardState, contentColor: Color) {
             Text(
                 text = if (upper) key.label.uppercase() else key.label,
                 color = contentColor,
-                fontSize = 22.sp,
+                fontSize = 26.sp,
             )
-            if (key.alt != null && state.layer == Layer.LETTERS) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth().padding(top = 2.dp, end = 4.dp), contentAlignment = Alignment.TopEnd) {
-                    Text(text = key.alt, color = hintColor, fontSize = 10.sp)
-                }
-            }
         }
         KeyType.SPACE -> if (state.layer == Layer.LETTERS) {
-            Text(text = state.letters.name, color = hintColor, fontSize = 12.sp, maxLines = 1)
+            Text(text = state.letters.name, color = hintColor, fontSize = 14.sp, maxLines = 1)
         }
-        KeyType.SYM -> Text("?123", color = contentColor, fontSize = 15.sp)
-        KeyType.SYM2 -> Text("=\\<", color = contentColor, fontSize = 15.sp)
-        KeyType.ABC -> Text(state.letters.abcLabel, color = contentColor, fontSize = 15.sp)
+        KeyType.SYM -> Text("?123", color = contentColor, fontSize = 17.sp)
+        KeyType.SYM2 -> Text("=\\<", color = contentColor, fontSize = 17.sp)
+        KeyType.ABC -> Text(state.letters.abcLabel, color = contentColor, fontSize = 17.sp)
         KeyType.SHIFT -> KeyIcon(
             when (state.shift) {
                 Shift.OFF -> R.drawable.ic_shift
@@ -272,6 +270,6 @@ private fun KeyIcon(@DrawableRes icon: Int, description: Int, tint: Color) {
         painter = painterResource(icon),
         contentDescription = stringResource(description),
         tint = tint,
-        modifier = Modifier.size(22.dp),
+        modifier = Modifier.size(26.dp),
     )
 }

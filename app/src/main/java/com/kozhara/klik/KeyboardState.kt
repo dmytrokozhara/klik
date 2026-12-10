@@ -1,6 +1,7 @@
 package com.kozhara.klik
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -32,6 +33,9 @@ class KeyboardState(
     var layer by mutableStateOf(Layer.LETTERS)
     var shift by mutableStateOf(Shift.OFF)
     var enter by mutableStateOf(EnterKind.RETURN)
+
+    /** Height of the system navigation bar under the keyboard, in pixels. */
+    var navBarInset by mutableIntStateOf(0)
 
     /** Short line shown in the toolbar, e.g. "coming in a later version". */
     var message by mutableStateOf<String?>(null)
