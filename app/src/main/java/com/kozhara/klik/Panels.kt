@@ -532,3 +532,67 @@ fun RowScope.EmojiTabs(state: KeyboardState) {
     }
 }
 
+
+/** ✦ fix: the text with what Gemma changed marked: added in colour, removed struck through. */
+@Composable
+fun FixPanel(state: KeyboardState, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val f = state.fix
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surfaceContainerHigh),
+    ) {
+        when {
+            f == null -> Unit
+            f.error != null -> FixMessage(f.error)
+            f.result == null -> Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text(stringResource(R.string.fix_working), color = colors.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
+            }
+            f.result == f.original -> FixMessage(stringResource(R.string.fix_no_changes))
+            else -> {
+                val text = remember(f) {
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        for (p in Diff.of(f.original, f.result)) {
+                            when (p.kind) {
+                                Diff.Kind.SAME -> append(p.text)
+                                Diff.Kind.ADDED -> {
+                                    pushStyle(androidx.compose.ui.text.SpanStyle(color = colors.onPrimaryContainer, background = colors.primaryContainer))
+                                    append(p.text)
+                                    pop()
+                                }
+                                Diff.Kind.REMOVED -> if (p.text.isNotBlank()) {
+                                    pushStyle(
+                                        androidx.compose.ui.text.SpanStyle(
+                                            color = colors.error,
+                                            textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
+                                        )
+                                    )
+                                    append(p.text)
+                                    pop()
+                                }
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text,
+                    color = colors.onSurface,
+                    fontSize = 16.sp,
+                    lineHeight = 24.sp,
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FixMessage(text: String) {
+    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+    }
+}

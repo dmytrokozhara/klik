@@ -58,7 +58,7 @@
     <string name="dict_need_mic">Allow the microphone in the Klik app</string>
     <string name="dict_need_model">Download a speech model in Klik settings first</string>
     <string name="dict_failed">Something went wrong: %1$s</string>
-    <string name="dict_nano_unavailable">Shown as spoken: the on-device model is unavailable</string>
+    <string name="dict_nano_unavailable">As spoken: download Gemma E2B in Klik settings for clean-up and translation</string>
     <string name="dict_empty">Nothing was recognised</string>
     <string name="emoji_recent">Recent emoji</string>
     <string name="emoji_smileys">Smileys and emotions</string>
@@ -118,4 +118,11 @@
     <string name="voice_whisper_gpu_summary">Experimental, through Vulkan. On the Pixel 11 Pro it turned out much slower than the CPU.</string>
     <string name="dict_refining">Whisper is checking the text…</string>
     <string name="voice_hybrid_hint">Gemma types instantly on the GPU, Whisper then replaces it with more accurate text.</string>
+    <string name="fix_nothing">Nothing to fix here</string>
+    <string name="fix_too_long">Too long: select the part to fix</string>
+    <string name="fix_need_gemma">Download Gemma E2B in Klik settings to fix text on the phone</string>
+    <string name="fix_title">Fixes</string>
+    <string name="fix_working">Gemma is checking the text…</string>
+    <string name="fix_no_changes">No mistakes found</string>
+    <string name="fix_accept">Accept</string>
 </resources>

@@ -14,6 +14,7 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -229,7 +230,7 @@ object WhisperNative {
 
     external fun init(modelPath: String, useGpu: Boolean): Long
     external fun gpus(): ByteArray
-    external fun transcribe(handle: Long, samples: FloatArray, language: String, threads: Int): ByteArray
+    external fun transcribe(handle: Long, samples: FloatArray, language: String, threads: Int, audioCtx: Int): ByteArray
     external fun free(handle: Long)
 }
 
@@ -238,12 +239,22 @@ class WhisperEngine private constructor(private val handle: Long, val backend: S
     private val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(4, 8)
 
     override suspend fun transcribe(pcm: ShortArray): String = withContext(Dispatchers.Default) {
-        Transcript.clean(String(WhisperNative.transcribe(handle, Audio.toFloat(pcm), "uk", threads), Charsets.UTF_8))
+        Transcript.clean(String(WhisperNative.transcribe(handle, Audio.toFloat(pcm), "uk", threads, audioCtx(pcm.size)), Charsets.UTF_8))
     }
 
     override fun close() = WhisperNative.free(handle)
 
     companion object {
+        /**
+         * Whisper always "listens" to a 30 s window (1500 steps of 20 ms), so 8 s of speech costs
+         * as much as 30. Limiting the window to the speech (plus a margin) makes short pieces
+         * several times faster; past ~25 s the full window is used.
+         */
+        fun audioCtx(samples: Int): Int {
+            val steps = samples / (SAMPLE_RATE / 50) + 128
+            return if (steps >= 1300) 0 else ((steps + 63) / 64) * 64
+        }
+
         /**
          * Loads on the GPU if allowed, and proves it with a short warm-up. A GPU driver crash would
          * kill the keyboard, so a marker is set during the attempt: if the app died with it set,
@@ -259,7 +270,7 @@ class WhisperEngine private constructor(private val handle: Long, val backend: S
                 prefs.whisperGpuAttempt = true
                 val h = WhisperNative.init(path, true)
                 if (h != 0L) {
-                    val warm = WhisperNative.transcribe(h, FloatArray(SAMPLE_RATE), "uk", 4)
+                    val warm = WhisperNative.transcribe(h, FloatArray(SAMPLE_RATE), "uk", 4, audioCtx(SAMPLE_RATE))
                     prefs.whisperGpuAttempt = false
                     return@withContext WhisperEngine(h, "GPU (Vulkan: $gpus)").also { warm.size }
                 }
@@ -281,7 +292,23 @@ class GemmaEngine private constructor(
     val backend: String,
     val gpuError: String?,
 ) : SpeechEngine {
+    /** One conversation at a time: speech and text requests take turns. */
+    private val lock = kotlinx.coroutines.sync.Mutex()
+
+    /** Plain text in, text out (clean-up, translation, fixes). */
+    suspend fun generate(prompt: String): String = withContext(Dispatchers.Default) {
+        lock.withLock {
+            engine.createConversation().use { conversation ->
+                conversation.sendMessage(Contents.of(Content.Text(prompt))).toString().trim()
+            }
+        }
+    }
+
     override suspend fun transcribe(pcm: ShortArray): String = withContext(Dispatchers.Default) {
+        lock.withLock { transcribeLocked(pcm) }
+    }
+
+    private fun transcribeLocked(pcm: ShortArray): String =
         engine.createConversation().use { conversation ->
             conversation.sendMessage(
                 Contents.of(
@@ -293,7 +320,6 @@ class GemmaEngine private constructor(
                 )
             ).toString().let(Transcript::clean)
         }
-    }
 
     override fun close() = engine.close()
 
@@ -310,6 +336,48 @@ class GemmaEngine private constructor(
             val cpu = Engine(EngineConfig(modelPath = path, backend = Backend.CPU(), audioBackend = Backend.CPU()))
                 .also { it.initialize() }
             GemmaEngine(cpu, "CPU", why)
+        }
+    }
+}
+
+/**
+ * NVIDIA Parakeet TDT 0.6B v3 through sherpa-onnx, fully offline on the CPU. 25 European
+ * languages including Ukrainian (it detects the language itself), with punctuation and capitals.
+ */
+class ParakeetEngine private constructor(private val recognizer: com.k2fsa.sherpa.onnx.OfflineRecognizer) : SpeechEngine {
+    private val lock = kotlinx.coroutines.sync.Mutex()
+
+    override suspend fun transcribe(pcm: ShortArray): String = withContext(Dispatchers.Default) {
+        lock.withLock {
+            val stream = recognizer.createStream()
+            try {
+                stream.acceptWaveform(Audio.toFloat(pcm), SAMPLE_RATE)
+                recognizer.decode(stream)
+                Transcript.clean(recognizer.getResult(stream).text)
+            } finally {
+                stream.release()
+            }
+        }
+    }
+
+    override fun close() = recognizer.release()
+
+    companion object {
+        suspend fun load(files: ModelFiles): ParakeetEngine = withContext(Dispatchers.Default) {
+            val m = SpeechModel.PARAKEET
+            val config = com.k2fsa.sherpa.onnx.OfflineRecognizerConfig(
+                modelConfig = com.k2fsa.sherpa.onnx.OfflineModelConfig(
+                    transducer = com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig(
+                        encoder = files.part(m, "encoder.int8.onnx").path,
+                        decoder = files.part(m, "decoder.int8.onnx").path,
+                        joiner = files.part(m, "joiner.int8.onnx").path,
+                    ),
+                    tokens = files.part(m, "tokens.txt").path,
+                    modelType = "nemo_transducer",
+                    numThreads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(4, 6),
+                ),
+            )
+            ParakeetEngine(com.k2fsa.sherpa.onnx.OfflineRecognizer(null, config))
         }
     }
 }
@@ -364,21 +432,28 @@ class GeminiCloudEngine(private val apiKey: String, private val model: String) :
 
 // ---------------- Model files ----------------
 
-enum class SpeechModel(val title: String, val url: String, val file: String, val sizeMb: Int) {
+/** One file of a model: where it comes from and its name on the phone. */
+class ModelPart(val url: String, val file: String)
+
+/** A speech model; most are one file, Parakeet is four. */
+enum class SpeechModel(val title: String, val sizeMb: Int, val parts: List<ModelPart>) {
     WHISPER_TURBO(
-        "Whisper large-v3-turbo",
-        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
-        "ggml-large-v3-turbo-q5_0.bin", 547,
+        "Whisper large-v3-turbo", 547,
+        listOf(ModelPart("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin", "ggml-large-v3-turbo-q5_0.bin")),
+    ),
+    PARAKEET(
+        "Parakeet TDT 0.6B v3", 670,
+        listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt").map {
+            ModelPart("https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/$it", "parakeet-v3-$it")
+        },
     ),
     GEMMA_E2B(
-        "Gemma 4 E2B",
-        "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
-        "gemma-4-E2B-it.litertlm", 2583,
+        "Gemma 4 E2B", 2583,
+        listOf(ModelPart("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm", "gemma-4-E2B-it.litertlm")),
     ),
     GEMMA_E4B(
-        "Gemma 4 E4B",
-        "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm",
-        "gemma-4-E4B-it.litertlm", 3654,
+        "Gemma 4 E4B", 3654,
+        listOf(ModelPart("https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm", "gemma-4-E4B-it.litertlm")),
     ),
 }
 
@@ -386,60 +461,78 @@ enum class SpeechModel(val title: String, val url: String, val file: String, val
 class ModelFiles(val context: Context) {
     private val dm = context.getSystemService(DownloadManager::class.java)
     private val sp = context.getSharedPreferences("klik_models", Context.MODE_PRIVATE)
+    private val dir get() = context.getExternalFilesDir("models")
 
     init {
         // Files Klik used before and no longer needs (the GPU-only E4B build ignored audio).
-        OBSOLETE.forEach { File(context.getExternalFilesDir("models"), it).delete() }
+        OBSOLETE.forEach { File(dir, it).delete() }
     }
 
     companion object {
         private val OBSOLETE = listOf("gemma-4-E4B-it-gpu.litertlm")
     }
 
-    fun file(m: SpeechModel): File = File(context.getExternalFilesDir("models"), m.file)
+    /** The model's main file. */
+    fun file(m: SpeechModel): File = File(dir, m.parts.first().file)
 
-    fun isReady(m: SpeechModel): Boolean = downloadId(m) == null && file(m).let { it.exists() && it.length() > 0 }
+    /** One of the model's files, by its original name (e.g. "tokens.txt"). */
+    fun part(m: SpeechModel, name: String): File = File(dir, m.parts.first { it.file.endsWith(name) }.file)
 
-    private fun downloadId(m: SpeechModel): Long? = sp.getLong(m.name, -1).takeIf { it >= 0 }
+    fun isReady(m: SpeechModel): Boolean =
+        downloadIds(m).isEmpty() && m.parts.all { File(dir, it.file).let { f -> f.exists() && f.length() > 0 } }
+
+    private fun downloadIds(m: SpeechModel): List<Long> =
+        sp.getString(m.name + ".ids", null)?.split(',')?.mapNotNull { it.toLongOrNull() }
+            ?: listOfNotNull(sp.getLong(m.name, -1).takeIf { it >= 0 })
+
+    private fun forget(m: SpeechModel) = sp.edit().remove(m.name).remove(m.name + ".ids").apply()
 
     fun download(m: SpeechModel) {
-        file(m).delete()
-        val request = DownloadManager.Request(Uri.parse(m.url))
-            .setTitle("Klik: ${m.title}")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalFilesDir(context, "models", m.file)
-        sp.edit().putLong(m.name, dm.enqueue(request)).apply()
+        val ids = m.parts.filter { File(dir, it.file).let { f -> !f.exists() || f.length() == 0L } }.map { p ->
+            File(dir, p.file).delete()
+            dm.enqueue(
+                DownloadManager.Request(Uri.parse(p.url))
+                    .setTitle("Klik: ${m.title}")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    .setDestinationInExternalFilesDir(context, "models", p.file)
+            )
+        }
+        sp.edit().remove(m.name).putString(m.name + ".ids", ids.joinToString(",")).apply()
     }
 
     fun delete(m: SpeechModel) {
-        downloadId(m)?.let { dm.remove(it) }
-        sp.edit().remove(m.name).apply()
-        file(m).delete()
+        downloadIds(m).forEach { dm.remove(it) }
+        forget(m)
+        m.parts.forEach { File(dir, it.file).delete() }
     }
 
     /** Human-readable state; also notices when a download has finished or failed. */
     fun status(m: SpeechModel): String {
-        val id = downloadId(m) ?: return if (isReady(m)) "ready" else "not downloaded"
-        dm.query(DownloadManager.Query().setFilterById(id)).use { c ->
-            if (c == null || !c.moveToFirst()) {
-                sp.edit().remove(m.name).apply()
-                return if (isReady(m)) "ready" else "not downloaded"
-            }
-            val state = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-            val done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-            val total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-            return when (state) {
-                DownloadManager.STATUS_SUCCESSFUL -> {
-                    sp.edit().remove(m.name).apply()
-                    "ready"
+        val ids = downloadIds(m)
+        if (ids.isEmpty()) return if (isReady(m)) "ready" else "not downloaded"
+        var done = 0L
+        var total = 0L
+        var running = false
+        var failed = false
+        var paused = false
+        for (id in ids) {
+            dm.query(DownloadManager.Query().setFilterById(id)).use { c ->
+                if (c == null || !c.moveToFirst()) return@use
+                when (c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                    DownloadManager.STATUS_SUCCESSFUL -> Unit
+                    DownloadManager.STATUS_FAILED -> failed = true
+                    DownloadManager.STATUS_PAUSED -> { paused = true; running = true }
+                    else -> running = true
                 }
-                DownloadManager.STATUS_FAILED -> {
-                    sp.edit().remove(m.name).apply()
-                    "download failed"
-                }
-                DownloadManager.STATUS_PAUSED -> "paused (waiting for Wi-Fi or network)"
-                else -> if (total > 0) "downloading ${done * 100 / total}%" else "downloading…"
+                done += c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)).coerceAtLeast(0)
+                total += c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)).coerceAtLeast(0)
             }
+        }
+        return when {
+            failed && !running -> { forget(m); "download failed" }
+            running && paused -> "paused (waiting for Wi-Fi or network)"
+            running -> if (total > 0) "downloading ${done * 100 / total}%" else "downloading…"
+            else -> { forget(m); if (isReady(m)) "ready" else "download failed" }
         }
     }
 }

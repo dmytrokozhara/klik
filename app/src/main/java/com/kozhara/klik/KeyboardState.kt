@@ -12,10 +12,16 @@ enum class Shift { OFF, ONCE, LOCK }
 /** What the Enter key does in the current field, which decides its icon. */
 enum class EnterKind { RETURN, SEND, SEARCH, GO, DONE }
 
-enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD, SAVED, BACK, DELETE }
+enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD, SAVED, BACK, DELETE, FIX_ACCEPT, FIX_CLOSE }
 
 /** What fills the area under the toolbar. */
-enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI }
+enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI, FIX }
+
+/**
+ * The ✦ fix: [original] is the selection (or the whole field when [whole]); [result] is null
+ * while Gemma works; [error] says why there is nothing to show.
+ */
+data class FixState(val original: String, val whole: Boolean, val result: String? = null, val error: String? = null)
 
 enum class ClipAction { PIN, UNPIN, SAVE, DELETE, RENAME, CANCEL, RENAME_DONE, RENAME_CANCEL }
 
@@ -74,6 +80,8 @@ class KeyboardState(
 
     /** The clip copied in the last few minutes, offered as a one-tap paste in the toolbar. */
     var freshClip by mutableStateOf<Long?>(null)
+
+    var fix by mutableStateOf<FixState?>(null)
 
     /** Short line shown in the toolbar, e.g. "coming in a later version". */
     var message by mutableStateOf<String?>(null)

@@ -56,7 +56,7 @@
     <string name="dict_need_mic">Дозвольте мікрофон у застосунку Klik</string>
     <string name="dict_need_model">Спершу завантажте модель розпізнавання в налаштуваннях Klik</string>
     <string name="dict_failed">Не вдалося: %1$s</string>
-    <string name="dict_nano_unavailable">Без правок: модель на телефоні недоступна</string>
+    <string name="dict_nano_unavailable">Як сказано: для правок і перекладу завантажте Gemma E2B у налаштуваннях Klik</string>
     <string name="dict_empty">Нічого не розпізнано</string>
     <string name="emoji_recent">Нещодавні</string>
     <string name="emoji_smileys">Смайлики та емоції</string>
@@ -116,4 +116,11 @@
     <string name="voice_whisper_gpu_summary">Експериментально, через Vulkan. На Pixel 11 Pro виявилось набагато повільніше за процесор.</string>
     <string name="dict_refining">Whisper уточнює текст…</string>
     <string name="voice_hybrid_hint">Gemma пише миттєво на відеочипі, Whisper потім замінює точнішим текстом.</string>
+    <string name="fix_nothing">Тут нічого виправляти</string>
+    <string name="fix_too_long">Задовго: виділіть шматок, який виправити</string>
+    <string name="fix_need_gemma">Щоб виправляти текст на телефоні, завантажте Gemma E2B у налаштуваннях Klik</string>
+    <string name="fix_title">Виправлення</string>
+    <string name="fix_working">Gemma перевіряє текст…</string>
+    <string name="fix_no_changes">Помилок не знайдено</string>
+    <string name="fix_accept">Прийняти</string>
 </resources>

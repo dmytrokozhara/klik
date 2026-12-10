@@ -1,1 +1,2 @@
-# Klik has no reflection-based code; the default Android rules are enough.
+# sherpa-onnx's native code reads its Kotlin config and result classes by field name (JNI).
+-keep class com.k2fsa.sherpa.onnx.** { *; }

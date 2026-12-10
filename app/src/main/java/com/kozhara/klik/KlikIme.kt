@@ -139,6 +139,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         state.shift = Shift.OFF
         // A dictation in progress or waiting to be inserted stays on screen.
         state.panel = Panel.KEYS
+        state.fix = null
         state.selectedClip = null
         state.editingClip = null
         if (System.currentTimeMillis() - freshAt > FRESH_MS) state.freshClip = null
@@ -279,9 +280,83 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             }
             // Stage 1 stubs: voice, fix, clipboard and notes come in the next versions.
             ToolbarAction.VOICE -> startDictation()
-            ToolbarAction.FIX, ToolbarAction.NOTE ->
+            ToolbarAction.FIX -> startFix()
+            ToolbarAction.FIX_ACCEPT -> acceptFix()
+            ToolbarAction.FIX_CLOSE -> closeFix()
+            ToolbarAction.NOTE ->
                 state.message = getString(R.string.toolbar_coming_soon)
         }
+    }
+
+    // ---------------- ✦ fix ----------------
+
+    private var fixJob: kotlinx.coroutines.Job? = null
+
+    /** Fixes the selection, or the whole field if nothing is selected, and shows the changes. */
+    private fun startFix() {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)?.toString()
+        val whole = selected.isNullOrEmpty()
+        val text = if (whole) {
+            ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString().orEmpty()
+        } else selected!!
+        if (text.isBlank()) {
+            state.message = getString(R.string.fix_nothing)
+            return
+        }
+        if (text.length > FIX_MAX_CHARS) {
+            state.message = getString(R.string.fix_too_long)
+            return
+        }
+        state.selectedClip = null
+        state.fix = FixState(text, whole)
+        state.panel = Panel.FIX
+        fixJob?.cancel()
+        fixJob = lifecycleScope.launch {
+            val f = state.fix ?: return@launch
+            state.fix = try {
+                val gemma = dictation.textModel()
+                if (gemma == null) f.copy(error = getString(R.string.fix_need_gemma))
+                else f.copy(result = TextAi.fix(gemma, text))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                f.copy(error = getString(R.string.dict_failed, e.message ?: e.javaClass.simpleName))
+            }
+        }
+    }
+
+    private fun acceptFix() {
+        val f = state.fix ?: return
+        val result = f.result ?: return
+        val ic = currentInputConnection ?: return
+        haptics.tap()
+        // Only if the text is still what was fixed: never overwrite something typed meanwhile.
+        if (f.whole) {
+            val now = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString()
+            if (now != f.original) {
+                state.message = getString(R.string.dict_text_changed)
+            } else {
+                ic.beginBatchEdit()
+                ic.finishComposingText()
+                ic.setSelection(0, now.length)
+                ic.commitText(result, 1)
+                ic.endBatchEdit()
+            }
+        } else {
+            if (ic.getSelectedText(0)?.toString() != f.original) {
+                state.message = getString(R.string.dict_text_changed)
+            } else {
+                ic.commitText(result, 1)
+            }
+        }
+        closeFix()
+    }
+
+    private fun closeFix() {
+        fixJob?.cancel()
+        state.fix = null
+        if (state.panel == Panel.FIX) state.panel = Panel.KEYS
     }
 
     override fun onClipTap(id: Long) {
@@ -522,6 +597,9 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
 
     companion object {
         private const val DOUBLE_TAP_MS = 350L
+
+        /** Longer texts take Gemma too long; select a part instead. */
+        private const val FIX_MAX_CHARS = 4000
         private const val FRESH_MS = 3 * 60 * 1000L
         private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
     }

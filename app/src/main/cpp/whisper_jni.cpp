@@ -23,7 +23,8 @@ static jbyteArray toBytes(JNIEnv *env, const std::string &s) {
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_kozhara_klik_WhisperNative_transcribe(JNIEnv *env, jobject, jlong handle,
-                                              jfloatArray samples, jstring language, jint threads) {
+                                              jfloatArray samples, jstring language, jint threads,
+                                              jint audioCtx) {
     auto *ctx = reinterpret_cast<whisper_context *>(handle);
     if (ctx == nullptr) return toBytes(env, "");
 
@@ -40,6 +41,10 @@ Java_com_kozhara_klik_WhisperNative_transcribe(JNIEnv *env, jobject, jlong handl
     params.print_realtime = false;
     params.print_timestamps = false;
     params.print_special = false;
+    // 0 = the full 30 s window; smaller = only as much as the speech needs (much faster).
+    params.audio_ctx = audioCtx;
+    // Short pieces: a single segment avoids repeated lines at the cut.
+    params.single_segment = false;
 
     jsize n = env->GetArrayLength(samples);
     jfloat *data = env->GetFloatArrayElements(samples, nullptr);

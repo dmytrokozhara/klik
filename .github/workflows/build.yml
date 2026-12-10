@@ -37,6 +37,16 @@ jobs:
           git clone --depth 1 --branch v1.4.309 https://github.com/KhronosGroup/Vulkan-Headers "$RUNNER_TEMP/vulkan-headers"
           echo "VULKAN_HEADERS=$RUNNER_TEMP/vulkan-headers" >> "$GITHUB_ENV"
 
+      # sherpa-onnx native libraries (Parakeet speech recognition). The Kotlin API in
+      # app/src/main/java/com/k2fsa/sherpa/onnx is copied from the same version.
+      - name: sherpa-onnx libraries
+        run: |
+          V=v2.0.4
+          curl -sSfL -o "$RUNNER_TEMP/sherpa.tar.bz2" "https://github.com/k2-fsa/sherpa-onnx/releases/download/$V/sherpa-onnx-$V-android.tar.bz2"
+          tar -xjf "$RUNNER_TEMP/sherpa.tar.bz2" -C "$RUNNER_TEMP"
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          cp -v "$RUNNER_TEMP"/jniLibs/arm64-v8a/*.so app/src/main/jniLibs/arm64-v8a/
+
       - name: Build release APK
         run: |
           chmod +x gradlew

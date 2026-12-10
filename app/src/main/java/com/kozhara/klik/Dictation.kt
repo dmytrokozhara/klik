@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
 enum class SpeechChoice(val key: String, val model: SpeechModel?, val refiner: SpeechModel? = null) {
     HYBRID("hybrid", SpeechModel.GEMMA_E2B, SpeechModel.WHISPER_TURBO),
     WHISPER("whisper", SpeechModel.WHISPER_TURBO),
+    PARAKEET("parakeet", SpeechModel.PARAKEET),
     GEMMA_E2B("gemma_e2b", SpeechModel.GEMMA_E2B),
     GEMMA_E4B("gemma_e4b", SpeechModel.GEMMA_E4B),
     GEMINI("gemini", null);
@@ -375,9 +376,15 @@ class Dictation(
         if (mode == "off") return
         ui.status = context.getString(R.string.dict_cleaning)
         val cleaned = try {
-            Nano.cleanup(finals, useFull = mode != "fast").trim()
+            val gemma = textModel() ?: run {
+                ui.status = context.getString(R.string.dict_nano_unavailable)
+                return
+            }
+            TextAi.cleanup(gemma, finals).trim()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
-            ui.status = context.getString(R.string.dict_nano_unavailable)
+            ui.status = context.getString(R.string.dict_failed, e.message ?: e.javaClass.simpleName)
             return
         }
         if (cleaned.isEmpty() || "$cleaned " == raw) return
@@ -397,7 +404,9 @@ class Dictation(
         }
         ui.status = context.getString(R.string.dict_translating)
         val english = try {
-            Nano.translateToEnglish(finals, useFull = prefs.cleanup != "fast").trim()
+            textModel()?.let { TextAi.translateToEnglish(it, finals).trim() }.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             ""
         }
@@ -436,16 +445,30 @@ class Dictation(
 
     private val loadLock = Mutex()
 
+    /** Gemma for text work: the one dictation already uses if it is Gemma, else whichever is downloaded. */
+    private fun textModelChoice(): SpeechModel? {
+        val chosen = SpeechChoice.of(prefs.speechEngine).model
+        if (chosen == SpeechModel.GEMMA_E4B && files.isReady(chosen)) return chosen
+        return listOf(SpeechModel.GEMMA_E2B, SpeechModel.GEMMA_E4B).firstOrNull { files.isReady(it) }
+    }
+
+    /** The Gemma used for clean-up, translation and the ✦ fix button; null if none is downloaded. */
+    suspend fun textModel(): GemmaEngine? {
+        val m = textModelChoice() ?: return null
+        return loadEngine(m.name, m) as? GemmaEngine
+    }
+
     /** Loads (or reuses) a recogniser; ones the current choice no longer needs are closed. */
     private suspend fun loadEngine(key: String, model: SpeechModel?): SpeechEngine = loadLock.withLock {
         val choice = SpeechChoice.of(prefs.speechEngine)
         val fullKey = if (model == null) key + "|" + prefs.geminiModel else model.name
-        val wanted = setOfNotNull(choice.model?.name ?: (choice.key + "|" + prefs.geminiModel), choice.refiner?.name, fullKey)
+        val wanted = setOfNotNull(choice.model?.name ?: (choice.key + "|" + prefs.geminiModel), choice.refiner?.name, textModelChoice()?.name, fullKey)
         for (k in engines.keys.toList()) if (k !in wanted) withContext(Dispatchers.Default) { engines.remove(k)?.close() }
         engines[fullKey]?.let { return@withLock it }
         val e = when {
             model == null -> GeminiCloudEngine(prefs.geminiKey.trim(), prefs.geminiModel.trim())
             model == SpeechModel.WHISPER_TURBO -> WhisperEngine.load(files.file(model).path, prefs)
+            model == SpeechModel.PARAKEET -> ParakeetEngine.load(files)
             else -> GemmaEngine.load(files.file(model).path)
         }
         engines[fullKey] = e
@@ -459,8 +482,8 @@ class Dictation(
         /** How often the draft in the field is refreshed. */
         private const val INTERIM_EVERY_MS = 900L
 
-        /** Hybrid: Whisper waits for this much speech before checking it (its window is 30 s anyway). */
-        private const val REFINE_AFTER_SEC = 20.0
+        /** Hybrid: Whisper checks the text every ~8 s of speech, so little is left when you finish. */
+        private const val REFINE_AFTER_SEC = 8.0
         private const val REFINE_MAX_SEC = 28
     }
 }

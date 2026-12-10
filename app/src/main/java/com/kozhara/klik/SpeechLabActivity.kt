@@ -54,7 +54,7 @@ import java.nio.ByteOrder
 /**
  * Test bench for offline speech recognition: record once, then run the same recording
  * through Whisper, Gemma 4 and (optionally) Gemini in the cloud, and clean each result
- * with the on-device Gemini Nano.
+ * with Gemma on the phone, as the keyboard does.
  */
 class SpeechLabActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,6 +107,7 @@ private fun SpeechLab(onBack: () -> Unit) {
     val runs = remember {
         listOf(
             EngineRun("Whisper large-v3-turbo · offline", SpeechModel.WHISPER_TURBO),
+            EngineRun("Parakeet v3 (NVIDIA) · offline", SpeechModel.PARAKEET),
             EngineRun("Gemma 4 E2B · offline", SpeechModel.GEMMA_E2B),
             EngineRun("Gemma 4 E4B · offline", SpeechModel.GEMMA_E4B),
             EngineRun("Gemini · cloud", null),
@@ -212,10 +213,10 @@ private fun SpeechLab(onBack: () -> Unit) {
                             Text(r.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                         }
                         if (!r.busy && r.cleaned == null) {
-                            FilledTonalButton(onClick = { scope.launch { clean(r) } }) { Text("Tidy up with Nano 4 Full") }
+                            FilledTonalButton(onClick = { scope.launch { clean(r, files) } }) { Text("Tidy up with Gemma") }
                         }
                         r.cleaned?.let {
-                            Text("After Nano 4 Full", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                            Text("After Gemma", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                             SelectionContainer {
                                 Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                             }
@@ -242,6 +243,8 @@ private suspend fun recognise(r: EngineRun, pcm: ShortArray, files: ModelFiles, 
             GeminiCloudEngine(key.trim(), model.trim())
         } else if (m == SpeechModel.WHISPER_TURBO) {
             WhisperEngine.load(files.file(m).path, Prefs(files.context))
+        } else if (m == SpeechModel.PARAKEET) {
+            ParakeetEngine.load(files)
         } else {
             GemmaEngine.load(files.file(m).path)
         }
@@ -255,6 +258,7 @@ private suspend fun recognise(r: EngineRun, pcm: ShortArray, files: ModelFiles, 
     val where = when (engine) {
         is GemmaEngine -> if (engine.gpuError == null) "on GPU" else "on CPU (GPU failed: ${engine.gpuError.take(120)})"
         is WhisperEngine -> "on ${engine.backend}"
+        is ParakeetEngine -> "on CPU"
         else -> "in the cloud"
     }
     val t1 = System.currentTimeMillis()
@@ -281,11 +285,15 @@ private suspend fun recognise(r: EngineRun, pcm: ShortArray, files: ModelFiles, 
     r.busy = false
 }
 
-private suspend fun clean(r: EngineRun) {
+private suspend fun clean(r: EngineRun, files: ModelFiles) {
     r.busy = true
     val t0 = System.currentTimeMillis()
     r.cleaned = try {
-        val text = Nano.cleanup(r.pieces, useFull = true)
+        // The same Gemma clean-up the keyboard does after dictation.
+        val m = listOf(SpeechModel.GEMMA_E2B, SpeechModel.GEMMA_E4B).firstOrNull { files.isReady(it) }
+            ?: error("download Gemma E2B first")
+        val gemma = GemmaEngine.load(files.file(m).path)
+        val text = try { TextAi.cleanup(gemma, r.pieces) } finally { withContext(Dispatchers.Default) { gemma.close() } }
         text + "\n\n(" + "%.1f".format((System.currentTimeMillis() - t0) / 1000.0) + " s)"
     } catch (e: Throwable) {
         "Error: ${e.message}"

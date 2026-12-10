@@ -113,6 +113,7 @@ fun Keyboard(state: KeyboardState, store: ClipStore, listener: KeyboardListener)
             Panel.CLIPBOARD -> ClipboardPanel(state, store, listener, Modifier.height(PANEL_HEIGHT))
             Panel.SAVED -> SavedPanel(state, store, listener, Modifier.height(PANEL_HEIGHT))
             Panel.EMOJI -> EmojiPanel(state, listener, Modifier.height(PANEL_HEIGHT + ROW_HEIGHT / 2))
+            Panel.FIX -> FixPanel(state, Modifier.height(PANEL_HEIGHT))
         }
         // Android draws its own bar here: hide keyboard on the left, language on the right.
         // The reported inset only covers the gesture handle, so keep the bar's full height free.
@@ -165,6 +166,7 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
             editing != null -> RenameBar(state, listener)
             selected != null -> ClipActionBar(selected, listener)
             d.phase != DictationPhase.IDLE && !d.pressing -> DictationBar(d, listener)
+            state.panel == Panel.FIX -> FixBar(state, listener)
             state.panel == Panel.EMOJI -> EmojiTabs(state)
             state.panel == Panel.SAVED -> {
                 ToolbarButton(R.drawable.ic_arrow_back, R.string.toolbar_back) { listener.onToolbar(ToolbarAction.BACK) }
@@ -310,6 +312,30 @@ private fun RowScope.DictationBar(d: DictationState, listener: KeyboardListener)
                 fontSize = 14.sp,
                 color = if (d.translate) colors.onTertiaryContainer else colors.onSecondaryContainer,
             )
+        }
+    }
+}
+
+/** ✦ fix: close, title, and Accept once there are changes. */
+@Composable
+private fun RowScope.FixBar(state: KeyboardState, listener: KeyboardListener) {
+    val colors = MaterialTheme.colorScheme
+    val f = state.fix
+    ToolbarButton(R.drawable.ic_close, R.string.cancel) { listener.onToolbar(ToolbarAction.FIX_CLOSE) }
+    Text(stringResource(R.string.fix_title), color = colors.onSurface, fontSize = 16.sp, modifier = Modifier.padding(start = 4.dp))
+    Spacer(Modifier.weight(1f))
+    if (f?.result != null && f.result != f.original) {
+        Box(
+            Modifier
+                .padding(end = 4.dp)
+                .height(36.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.primary)
+                .clickable { listener.onToolbar(ToolbarAction.FIX_ACCEPT) }
+                .padding(horizontal = 18.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(stringResource(R.string.fix_accept), fontSize = 14.sp, color = colors.onPrimary)
         }
     }
 }

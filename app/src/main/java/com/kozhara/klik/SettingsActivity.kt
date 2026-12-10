@@ -210,6 +210,7 @@ private fun openLanguageSettings(context: android.content.Context) {
 private fun speechLabel(choice: SpeechChoice) = when (choice) {
     SpeechChoice.HYBRID -> "Gemma E2B + Whisper · offline"
     SpeechChoice.WHISPER -> "Whisper large-v3-turbo · offline"
+    SpeechChoice.PARAKEET -> "Parakeet v3 (NVIDIA) · offline"
     SpeechChoice.GEMMA_E2B -> "Gemma 4 E2B · offline"
     SpeechChoice.GEMMA_E4B -> "Gemma 4 E4B · offline"
     SpeechChoice.GEMINI -> "Gemini · cloud"
@@ -315,13 +316,13 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
 
         GroupLabel(stringResource(R.string.voice_cleanup))
         val off = stringResource(R.string.voice_cleanup_off)
-        val cleanupRows: List<RowFn> = listOf("full" to "Gemini Nano 4 Full", "fast" to "Gemini Nano 4 Fast", "off" to off)
+        val cleanupRows: List<RowFn> = listOf("full" to "Gemma · offline", "off" to off)
             .map { (key, label) ->
                 val r: RowFn = { shape ->
                     SettingsRow(
                         shape, label,
                         onClick = { cleanup = key; prefs.cleanup = key },
-                        trailing = { RadioButton(selected = cleanup == key, onClick = { cleanup = key; prefs.cleanup = key }) },
+                        trailing = { RadioButton(selected = (if (cleanup == "fast") "full" else cleanup) == key, onClick = { cleanup = key; prefs.cleanup = key }) },
                     )
                 }
                 r
