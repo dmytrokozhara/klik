@@ -20,6 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
+import android.graphics.Typeface
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -62,7 +65,31 @@ fun KlikTheme(content: @Composable () -> Unit) {
     } else {
         dynamicLightColorScheme(context)
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme, typography = klikTypography, content = content)
+}
+
+/** Pixel's own fonts (Google Sans for headings, Google Sans Text for body); default font elsewhere. */
+private val googleSans = FontFamily(Typeface.create("google-sans", Typeface.NORMAL))
+private val googleSansText = FontFamily(Typeface.create("google-sans-text", Typeface.NORMAL))
+
+private val klikTypography: Typography = Typography().let { t ->
+    t.copy(
+        displayLarge = t.displayLarge.copy(fontFamily = googleSans),
+        displayMedium = t.displayMedium.copy(fontFamily = googleSans),
+        displaySmall = t.displaySmall.copy(fontFamily = googleSans),
+        headlineLarge = t.headlineLarge.copy(fontFamily = googleSans),
+        headlineMedium = t.headlineMedium.copy(fontFamily = googleSans),
+        headlineSmall = t.headlineSmall.copy(fontFamily = googleSans),
+        titleLarge = t.titleLarge.copy(fontFamily = googleSans),
+        titleMedium = t.titleMedium.copy(fontFamily = googleSans),
+        titleSmall = t.titleSmall.copy(fontFamily = googleSans),
+        bodyLarge = t.bodyLarge.copy(fontFamily = googleSans),
+        bodyMedium = t.bodyMedium.copy(fontFamily = googleSansText),
+        bodySmall = t.bodySmall.copy(fontFamily = googleSansText),
+        labelLarge = t.labelLarge.copy(fontFamily = googleSans),
+        labelMedium = t.labelMedium.copy(fontFamily = googleSansText),
+        labelSmall = t.labelSmall.copy(fontFamily = googleSansText),
+    )
 }
 
 @Composable

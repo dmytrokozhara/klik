@@ -77,4 +77,19 @@
     <string name="voice_cleanup">Tidy up after dictation</string>
     <string name="voice_mic">Allow microphone</string>
     <string name="voice_models">Download models (speech test bench)</string>
+    <string name="settings_main_title">Klik settings</string>
+    <string name="setup_label">Set up</string>
+    <string name="settings_languages">Languages</string>
+    <string name="settings_preferences">Preferences</string>
+    <string name="settings_ai">Built-in AI</string>
+    <string name="settings_ai_summary">Gemini Nano on this phone</string>
+    <string name="settings_about">About</string>
+    <string name="settings_license">Licence</string>
+    <string name="voice_key_missing">Add your API key below</string>
+    <string name="voice_key_saved">Key saved · needs internet</string>
+    <string name="voice_download">Download</string>
+    <string name="voice_cleanup_off">Off: insert as spoken</string>
+    <string name="voice_gemini_note">Optional. Your own key from aistudio.google.com; audio goes to Google only when Gemini is selected.</string>
+    <string name="voice_bench">Speech test bench</string>
+    <string name="voice_bench_summary">Compare recognisers on one recording</string>
 </resources>

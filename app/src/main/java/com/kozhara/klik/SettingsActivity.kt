@@ -1,69 +1,59 @@
 package com.kozhara.klik
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 class SettingsActivity : ComponentActivity() {
 
-    /** Bumped whenever we come back from system settings, so the setup steps re-check. */
+    /** Bumped whenever we come back from system settings or a permission dialog, so states re-check. */
     private var refresh by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val prefs = Prefs(this)
-        if (intent.getBooleanExtra(EXTRA_ASK_MIC, false)) {
-            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
-        }
+        if (intent.getBooleanExtra(EXTRA_ASK_MIC, false)) askMic()
         setContent {
             KlikTheme {
-                SettingsScreen(
+                SettingsApp(
                     refresh = refresh,
-                    prefs = prefs,
                     isEnabled = ::isEnabled,
                     isSelected = ::isSelected,
-                    openKeyboardSettings = {
-                        startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                    },
-                    showPicker = {
-                        getSystemService(InputMethodManager::class.java).showInputMethodPicker()
-                    },
+                    askMic = ::askMic,
+                    close = ::finish,
                 )
             }
         }
@@ -76,13 +66,11 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        // The keyboard picker is a dialog, so we only get focus back, not onResume.
+        // The keyboard picker and permission prompts are dialogs: we only get focus back.
         if (hasFocus) refresh++
     }
 
-    companion object {
-        const val EXTRA_ASK_MIC = "ask_mic"
-    }
+    private fun askMic() = requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
 
     private fun isEnabled(): Boolean =
         getSystemService(InputMethodManager::class.java)
@@ -96,164 +84,285 @@ class SettingsActivity : ComponentActivity() {
         }
         return current?.startsWith("$packageName/") == true
     }
+
+    companion object {
+        const val EXTRA_ASK_MIC = "ask_mic"
+    }
 }
 
+private enum class Screen { MAIN, PREFERENCES, VOICE, AI, ABOUT }
+
+private typealias RowFn = @Composable (Shape) -> Unit
+
 @Composable
-private fun SettingsScreen(
+private fun SettingsApp(
     refresh: Int,
-    prefs: Prefs,
     isEnabled: () -> Boolean,
     isSelected: () -> Boolean,
-    openKeyboardSettings: () -> Unit,
-    showPicker: () -> Unit,
+    askMic: () -> Unit,
+    close: () -> Unit,
 ) {
-    // Reading `refresh` makes these re-check after returning from system settings.
+    var screen by rememberSaveable { mutableStateOf(Screen.MAIN) }
+    BackHandler(enabled = screen != Screen.MAIN) { screen = Screen.MAIN }
+    val back = { screen = Screen.MAIN }
+    when (screen) {
+        Screen.MAIN -> MainScreen(refresh, isEnabled, isSelected, close) { screen = it }
+        Screen.PREFERENCES -> PreferencesScreen(back)
+        Screen.VOICE -> VoiceScreen(refresh, askMic, back)
+        Screen.AI -> SettingsPage(stringResource(R.string.settings_ai), back) { AiLabSection() }
+        Screen.ABOUT -> AboutScreen(back)
+    }
+}
+
+@Composable
+private fun MainScreen(
+    refresh: Int,
+    isEnabled: () -> Boolean,
+    isSelected: () -> Boolean,
+    close: () -> Unit,
+    open: (Screen) -> Unit,
+) {
+    val context = LocalContext.current
+    val prefs = remember { Prefs(context) }
     val enabled = remember(refresh) { isEnabled() }
     val selected = remember(refresh) { isSelected() }
-    var haptics by remember { mutableStateOf(prefs.haptics) }
-    var autoCap by remember { mutableStateOf(prefs.autoCapitalize) }
     var test by remember { mutableStateOf("") }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
-            .safeDrawingPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            stringResource(R.string.setup_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            stringResource(R.string.setup_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(if (enabled) R.string.setup_step_enable_done else R.string.setup_step_enable),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (!enabled) {
-            Button(onClick = openKeyboardSettings) { Text(stringResource(R.string.setup_step_enable_button)) }
+    SettingsPage(stringResource(R.string.settings_main_title), onBack = close) {
+        if (!enabled || !selected) {
+            GroupLabel(stringResource(R.string.setup_label))
+            Group(
+                { shape ->
+                    SettingsRow(
+                        shape, stringResource(if (enabled) R.string.setup_step_enable_done else R.string.setup_step_enable),
+                        icon = if (enabled) R.drawable.ic_check_circle else R.drawable.ic_keyboard,
+                        onClick = { context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
+                    )
+                },
+                { shape ->
+                    SettingsRow(
+                        shape, stringResource(if (selected) R.string.setup_step_select_done else R.string.setup_step_select),
+                        icon = if (selected) R.drawable.ic_check_circle else R.drawable.ic_radio_button_unchecked,
+                        onClick = { context.getSystemService(InputMethodManager::class.java).showInputMethodPicker() },
+                    )
+                },
+            )
         }
 
-        Text(
-            stringResource(if (selected) R.string.setup_step_select_done else R.string.setup_step_select),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+        Group(
+            { shape ->
+                SettingsRow(
+                    shape, stringResource(R.string.settings_languages), icon = R.drawable.ic_language,
+                    subtitle = "Українська, English",
+                    onClick = { openLanguageSettings(context) },
+                )
+            },
+            { shape ->
+                SettingsRow(
+                    shape, stringResource(R.string.settings_preferences), icon = R.drawable.ic_tune,
+                    onClick = { open(Screen.PREFERENCES) },
+                )
+            },
         )
-        if (enabled && !selected) {
-            Button(onClick = showPicker) { Text(stringResource(R.string.setup_step_select_button)) }
-        } else if (selected) {
-            OutlinedButton(onClick = showPicker) { Text(stringResource(R.string.setup_step_select_button)) }
-        }
+        Group(
+            { shape ->
+                SettingsRow(
+                    shape, stringResource(R.string.voice_title), icon = R.drawable.ic_mic,
+                    subtitle = speechLabel(SpeechChoice.of(prefs.speechEngine)),
+                    onClick = { open(Screen.VOICE) },
+                )
+            },
+            { shape ->
+                SettingsRow(
+                    shape, stringResource(R.string.settings_ai), icon = R.drawable.ic_auto_awesome,
+                    subtitle = stringResource(R.string.settings_ai_summary),
+                    onClick = { open(Screen.AI) },
+                )
+            },
+        )
+        Group(
+            { shape ->
+                SettingsBlock(shape) {
+                    OutlinedTextField(
+                        value = test,
+                        onValueChange = { test = it },
+                        label = { Text(stringResource(R.string.setup_test_hint)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 2,
+                    )
+                }
+            },
+            { shape ->
+                SettingsRow(shape, stringResource(R.string.settings_about), icon = R.drawable.ic_info, onClick = { open(Screen.ABOUT) })
+            },
+        )
+    }
+}
 
-        OutlinedTextField(
-            value = test,
-            onValueChange = { test = it },
-            label = { Text(stringResource(R.string.setup_test_hint)) },
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 2,
-        )
+private fun openLanguageSettings(context: android.content.Context) {
+    val imm = context.getSystemService(InputMethodManager::class.java)
+    val id = imm.inputMethodList.firstOrNull { it.packageName == context.packageName }?.id
+    val intent = Intent(Settings.ACTION_INPUT_METHOD_SUBTYPE_SETTINGS)
+    if (id != null) intent.putExtra(Settings.EXTRA_INPUT_METHOD_ID, id)
+    context.startActivity(intent)
+}
 
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.settings_title),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        SwitchRow(
-            title = stringResource(R.string.settings_haptics),
-            summary = null,
-            checked = haptics,
-            onChange = { haptics = it; prefs.haptics = it },
-        )
-        SwitchRow(
-            title = stringResource(R.string.settings_autocap),
-            summary = stringResource(R.string.settings_autocap_summary),
-            checked = autoCap,
-            onChange = { autoCap = it; prefs.autoCapitalize = it },
-        )
+private fun speechLabel(choice: SpeechChoice) = when (choice) {
+    SpeechChoice.WHISPER -> "Whisper large-v3-turbo · offline"
+    SpeechChoice.GEMMA_E2B -> "Gemma 4 E2B · offline"
+    SpeechChoice.GEMMA_E4B -> "Gemma 4 E4B · offline"
+    SpeechChoice.GEMINI -> "Gemini · cloud"
+}
 
-        Spacer(Modifier.height(16.dp))
-        VoiceSettings(prefs, refresh)
-        Spacer(Modifier.height(16.dp))
-        AiLabSection()
+@Composable
+private fun PreferencesScreen(back: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { Prefs(context) }
+    var haptics by remember { mutableStateOf(prefs.haptics) }
+    var autoCap by remember { mutableStateOf(prefs.autoCapitalize) }
+    SettingsPage(stringResource(R.string.settings_preferences), back) {
+        Group(
+            { shape ->
+                SettingsRow(
+                    shape, stringResource(R.string.settings_haptics),
+                    onClick = { haptics = !haptics; prefs.haptics = haptics },
+                    trailing = { Switch(checked = haptics, onCheckedChange = { haptics = it; prefs.haptics = it }) },
+                )
+            },
+            { shape ->
+                SettingsRow(
+                    shape, stringResource(R.string.settings_autocap),
+                    subtitle = stringResource(R.string.settings_autocap_summary),
+                    onClick = { autoCap = !autoCap; prefs.autoCapitalize = autoCap },
+                    trailing = { Switch(checked = autoCap, onCheckedChange = { autoCap = it; prefs.autoCapitalize = it }) },
+                )
+            },
+        )
     }
 }
 
 @Composable
-private fun SwitchRow(title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-            if (summary != null) {
-                Text(summary, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
-
-@Composable
-private fun VoiceSettings(prefs: Prefs, refresh: Int) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { Prefs(context) }
     val files = remember { ModelFiles(context) }
     var engine by remember { mutableStateOf(prefs.speechEngine) }
     var cleanup by remember { mutableStateOf(prefs.cleanup) }
+    var geminiKey by remember { mutableStateOf(prefs.geminiKey) }
+    var geminiModel by remember { mutableStateOf(prefs.geminiModel) }
+    val statuses = remember { mutableStateMapOf<SpeechModel, String>() }
     val micAllowed = remember(refresh) {
-        context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
+        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     }
+    LaunchedEffect(Unit) {
+        while (true) {
+            SpeechModel.entries.forEach { statuses[it] = files.status(it) }
+            delay(1000)
+        }
+    }
+    val keyMissing = stringResource(R.string.voice_key_missing)
+    val keySaved = stringResource(R.string.voice_key_saved)
+    val downloadLabel = stringResource(R.string.voice_download)
 
-    Text(
-        stringResource(R.string.voice_title),
-        style = MaterialTheme.typography.titleLarge,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-    if (!micAllowed) {
-        Button(onClick = {
-            (context as? ComponentActivity)?.requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
-        }) { Text(stringResource(R.string.voice_mic)) }
-    }
-    Text(stringResource(R.string.voice_engine), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-    SpeechChoice.entries.forEach { choice ->
-        val model = choice.model
-        val label = when (choice) {
-            SpeechChoice.WHISPER -> "Whisper large-v3-turbo · offline"
-            SpeechChoice.GEMMA_E2B -> "Gemma 4 E2B · offline"
-            SpeechChoice.GEMMA_E4B -> "Gemma 4 E4B · offline"
-            SpeechChoice.GEMINI -> "Gemini · cloud, your key"
+    SettingsPage(stringResource(R.string.voice_title), back) {
+        if (!micAllowed) {
+            Group({ shape ->
+                SettingsRow(shape, stringResource(R.string.voice_mic), icon = R.drawable.ic_mic, onClick = askMic)
+            })
         }
-        val note = remember(refresh) {
-            if (model == null) (if (prefs.geminiKey.isBlank()) "no key yet" else "key saved")
-            else if (files.isReady(model)) "downloaded" else "not downloaded"
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = engine == choice.key, onClick = { engine = choice.key; prefs.speechEngine = choice.key })
-            Column {
-                Text(label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-                Text(note, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        GroupLabel(stringResource(R.string.voice_engine))
+        val engineRows: List<RowFn> = SpeechChoice.entries.map { choice ->
+            val r: RowFn = { shape ->
+                val model = choice.model
+                val status = if (model == null) {
+                    if (geminiKey.isBlank()) keyMissing else keySaved
+                } else {
+                    "${model.sizeMb} MB · " + (statuses[model] ?: "…")
+                }
+                SettingsRow(
+                    shape, speechLabel(choice),
+                    subtitle = status,
+                    onClick = { engine = choice.key; prefs.speechEngine = choice.key },
+                    trailing = {
+                        if (model != null && (statuses[model] == "not downloaded" || statuses[model] == "download failed")) {
+                            IconButton(onClick = { files.download(model) }) {
+                                Icon(painterResource(R.drawable.ic_download), downloadLabel, modifier = Modifier.size(24.dp))
+                            }
+                        }
+                        RadioButton(selected = engine == choice.key, onClick = { engine = choice.key; prefs.speechEngine = choice.key })
+                    },
+                )
             }
+            r
         }
-    }
-    OutlinedButton(onClick = {
-        context.startActivity(Intent(context, SpeechLabActivity::class.java))
-    }) { Text(stringResource(R.string.voice_models)) }
+        Group(*engineRows.toTypedArray())
 
-    Text(stringResource(R.string.voice_cleanup), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-    listOf("full" to "Gemini Nano 4 Full", "fast" to "Gemini Nano 4 Fast", "off" to "Off").forEach { (key, label) ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = cleanup == key, onClick = { cleanup = key; prefs.cleanup = key })
-            Text(label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-        }
+        GroupLabel(stringResource(R.string.voice_cleanup))
+        val off = stringResource(R.string.voice_cleanup_off)
+        val cleanupRows: List<RowFn> = listOf("full" to "Gemini Nano 4 Full", "fast" to "Gemini Nano 4 Fast", "off" to off)
+            .map { (key, label) ->
+                val r: RowFn = { shape ->
+                    SettingsRow(
+                        shape, label,
+                        onClick = { cleanup = key; prefs.cleanup = key },
+                        trailing = { RadioButton(selected = cleanup == key, onClick = { cleanup = key; prefs.cleanup = key }) },
+                    )
+                }
+                r
+            }
+        Group(*cleanupRows.toTypedArray())
+
+        GroupLabel("Gemini · cloud")
+        Group(
+            { shape ->
+                SettingsBlock(shape) {
+                    Text(
+                        stringResource(R.string.voice_gemini_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = geminiKey, onValueChange = { geminiKey = it; prefs.geminiKey = it },
+                        label = { Text("API key") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = geminiModel, onValueChange = { geminiModel = it; prefs.geminiModel = it },
+                        label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+        )
+
+        Group({ shape ->
+            SettingsRow(
+                shape, stringResource(R.string.voice_bench), icon = R.drawable.ic_science,
+                subtitle = stringResource(R.string.voice_bench_summary),
+                onClick = { context.startActivity(Intent(context, SpeechLabActivity::class.java)) },
+            )
+        })
+    }
+}
+
+@Composable
+private fun AboutScreen(back: () -> Unit) {
+    val context = LocalContext.current
+    val version = remember {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    }
+    SettingsPage(stringResource(R.string.settings_about), back) {
+        Group(
+            { shape -> SettingsRow(shape, "Klik $version", subtitle = stringResource(R.string.setup_subtitle)) },
+            { shape ->
+                SettingsRow(
+                    shape, "GitHub", icon = R.drawable.ic_open_in_new,
+                    subtitle = "github.com/dmytrokozhara/klik",
+                    onClick = {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/dmytrokozhara/klik")))
+                    },
+                )
+            },
+            { shape -> SettingsRow(shape, stringResource(R.string.settings_license), subtitle = "Apache-2.0") },
+        )
     }
 }

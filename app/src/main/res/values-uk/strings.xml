@@ -75,4 +75,19 @@
     <string name="voice_cleanup">Причісування після диктовки</string>
     <string name="voice_mic">Дозволити мікрофон</string>
     <string name="voice_models">Завантажити моделі (тестовий стенд)</string>
+    <string name="settings_main_title">Налаштування Klik</string>
+    <string name="setup_label">Налаштування клавіатури</string>
+    <string name="settings_languages">Мови</string>
+    <string name="settings_preferences">Параметри</string>
+    <string name="settings_ai">Вбудований ШІ</string>
+    <string name="settings_ai_summary">Gemini Nano на цьому телефоні</string>
+    <string name="settings_about">Про застосунок</string>
+    <string name="settings_license">Ліцензія</string>
+    <string name="voice_key_missing">Додайте свій API-ключ нижче</string>
+    <string name="voice_key_saved">Ключ збережено · потрібен інтернет</string>
+    <string name="voice_download">Завантажити</string>
+    <string name="voice_cleanup_off">Вимкнено: вставляти як сказано</string>
+    <string name="voice_gemini_note">Необов’язково. Ваш ключ з aistudio.google.com; звук іде в Google, лише коли вибрано Gemini.</string>
+    <string name="voice_bench">Тестовий стенд</string>
+    <string name="voice_bench_summary">Порівняти розпізнавачі на одному записі</string>
 </resources>
