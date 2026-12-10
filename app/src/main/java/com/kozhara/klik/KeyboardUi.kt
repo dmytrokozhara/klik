@@ -164,7 +164,7 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
         when {
             editing != null -> RenameBar(state, listener)
             selected != null -> ClipActionBar(selected, listener)
-            d.phase != DictationPhase.IDLE -> DictationBar(d, listener)
+            d.phase != DictationPhase.IDLE && !d.pressing -> DictationBar(d, listener)
             state.panel == Panel.EMOJI -> EmojiTabs(state)
             state.panel == Panel.SAVED -> {
                 ToolbarButton(R.drawable.ic_arrow_back, R.string.toolbar_back) { listener.onToolbar(ToolbarAction.BACK) }
@@ -233,6 +233,7 @@ private fun MicButton(listener: KeyboardListener) {
                             event.changes.forEach { it.consume() }
                         } while (event.changes.any { it.pressed })
                         hold.cancel()
+                        if (!held) listener.onDictation(DictationAction.RELEASE)
                         held = false
                     }
                 }

@@ -339,10 +339,17 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
 
     override fun onDictation(action: DictationAction) {
         when (action) {
-            DictationAction.START -> if (startDictation()) haptics.tap()
-            DictationAction.TRANSLATE -> if (state.dictation.phase == DictationPhase.RECORDING && !state.dictation.translate) {
-                dictation.switchToTranslate()
-                haptics.double()
+            DictationAction.START -> if (startDictation()) {
+                state.dictation.pressing = true
+                haptics.tap()
+            }
+            DictationAction.RELEASE -> state.dictation.pressing = false
+            DictationAction.TRANSLATE -> {
+                if (state.dictation.phase == DictationPhase.RECORDING && !state.dictation.translate) {
+                    dictation.switchToTranslate()
+                    haptics.double()
+                }
+                state.dictation.pressing = false
             }
             DictationAction.FINISH -> {
                 haptics.tap()

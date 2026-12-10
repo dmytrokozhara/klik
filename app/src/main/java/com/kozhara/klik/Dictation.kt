@@ -40,8 +40,11 @@ enum class SpeechChoice(val key: String, val model: SpeechModel?, val refiner: S
 
 enum class DictationPhase { IDLE, RECORDING, PROCESSING }
 
-/** START = finger down on the mic; TRANSLATE = the mic was held, switch this dictation to UA → EN. */
-enum class DictationAction { START, TRANSLATE, FINISH, CANCEL, UNDO }
+/**
+ * START = finger down on the mic (recording starts at once); RELEASE = it was a tap;
+ * TRANSLATE = the mic was held, switch this dictation to UA → EN.
+ */
+enum class DictationAction { START, RELEASE, TRANSLATE, FINISH, CANCEL, UNDO }
 
 /** "Put back what was there before": replaces [inserted] (just before the cursor) with [original]. */
 data class DictationUndo(val label: Int, val shown: String, val inserted: String, val original: String)
@@ -57,6 +60,11 @@ class DictationState {
     var undo by mutableStateOf<DictationUndo?>(null)
     /** Hybrid: how many seconds of speech Whisper still has to check (0 = caught up). */
     var refining by mutableStateOf(0)
+    /**
+     * The finger is still on the mic. The toolbar keeps the mic button until it is released or
+     * held long enough: swapping it out mid-press would cancel the hold and lose the release.
+     */
+    var pressing by mutableStateOf(false)
 }
 
 /** A stretch of speech [from, to) in samples and the text it became. */
@@ -141,6 +149,7 @@ class Dictation(
     }
 
     fun finish() {
+        ui.pressing = false
         stop.complete(Unit)
     }
 
@@ -155,6 +164,7 @@ class Dictation(
         }
         inserted.clear()
         draft = ""
+        ui.pressing = false
         ui.phase = DictationPhase.IDLE
         ui.preview = ""
         ui.status = ""
