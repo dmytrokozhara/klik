@@ -7,10 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,25 +63,25 @@ fun AiLabSection() {
     var input by remember { mutableStateOf(SAMPLE) }
     val slots = remember {
         mutableStateListOf(
-            ModelSlot("Stable · Full", Generation.getClient(generationConfig {
+            ModelSlot("Full · stable", Generation.getClient(generationConfig {
                 modelConfig = modelConfig {
                     releaseStage = ModelReleaseStage.STABLE
                     preference = ModelPreference.FULL
                 }
             })),
-            ModelSlot("Stable · Fast", Generation.getClient(generationConfig {
+            ModelSlot("Fast · stable", Generation.getClient(generationConfig {
                 modelConfig = modelConfig {
                     releaseStage = ModelReleaseStage.STABLE
                     preference = ModelPreference.FAST
                 }
             })),
-            ModelSlot("Preview · Full", Generation.getClient(generationConfig {
+            ModelSlot("Full · preview", Generation.getClient(generationConfig {
                 modelConfig = modelConfig {
                     releaseStage = ModelReleaseStage.PREVIEW
                     preference = ModelPreference.FULL
                 }
             })),
-            ModelSlot("Preview · Fast", Generation.getClient(generationConfig {
+            ModelSlot("Fast · preview", Generation.getClient(generationConfig {
                 modelConfig = modelConfig {
                     releaseStage = ModelReleaseStage.PREVIEW
                     preference = ModelPreference.FAST
@@ -93,52 +92,43 @@ fun AiLabSection() {
 
     LaunchedEffect(Unit) { slots.forEach { refresh(it) } }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            "Built-in AI check",
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            "Runs on the phone only. Shows which on-device model Android gives Klik and how it fixes dictated text.",
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it },
-            label = { Text("Text to fix") },
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 3,
-        )
-        slots.forEach { s ->
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(s.label, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    "Status: ${s.status}" + (s.name?.let { "  ·  model: $it" } ?: ""),
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(
+        "Runs on the phone only. Shows which on-device model Android gives Klik and how it tidies up dictated text.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp),
+    )
+    Group({ shape ->
+        SettingsBlock(shape) {
+            KlikTextField(value = input, onValueChange = { input = it }, label = "Text to fix", minLines = 3)
+        }
+    })
+    GroupLabel("Gemini Nano on this phone")
+    val rows: List<@Composable (Shape) -> Unit> = slots.map { s ->
+        val row: @Composable (Shape) -> Unit = { shape ->
+            SettingsRow(
+                shape, s.label,
+                subtitle = s.status + (s.name?.let { " · $it" } ?: ""),
+                trailing = {
                     if (s.downloadable && !s.busy) {
-                        OutlinedButton(onClick = { scope.launch { download(s) } }) { Text("Download") }
+                        FilledTonalButton(onClick = { scope.launch { download(s) } }) { Text("Download") }
                     }
                     if (s.available && !s.busy) {
-                        Button(onClick = { scope.launch { test(s, input) } }) { Text("Fix the text") }
+                        FilledTonalButton(onClick = { scope.launch { test(s, input) } }) { Text("Fix") }
                     }
-                }
-                s.output?.let {
-                    Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
-                }
-            }
+                },
+            )
         }
+        row
+    }
+    Group(*rows.toTypedArray())
+    slots.filter { it.output != null }.forEach { s ->
+        Group({ shape ->
+            SettingsBlock(shape) {
+                Text(s.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Text(s.output.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            }
+        })
     }
 }
 

@@ -26,8 +26,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +60,7 @@ class SpeechLabActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { KlikTheme { SpeechLab() } }
+        setContent { KlikTheme { SpeechLab(onBack = ::finish) } }
     }
 }
 
@@ -85,7 +86,7 @@ private fun loadLast(context: Context): ShortArray? {
 private fun fmt(seconds: Double) = "%d:%02d".format(seconds.toInt() / 60, seconds.toInt() % 60)
 
 @Composable
-private fun SpeechLab() {
+private fun SpeechLab(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { Prefs(context) }
@@ -101,16 +102,14 @@ private fun SpeechLab() {
     var elapsed by remember { mutableStateOf(0.0) }
     var level by remember { mutableStateOf(0f) }
     var pcm by remember { mutableStateOf(loadLast(context)) }
-    var geminiKey by remember { mutableStateOf(prefs.geminiKey) }
-    var geminiModel by remember { mutableStateOf(prefs.geminiModel) }
     val statuses = remember { mutableStateMapOf<SpeechModel, String>() }
 
     val runs = remember {
         listOf(
-            EngineRun("Whisper large-v3-turbo (offline)", SpeechModel.WHISPER_TURBO),
-            EngineRun("Gemma 4 E2B (offline)", SpeechModel.GEMMA_E2B),
-            EngineRun("Gemma 4 E4B (offline)", SpeechModel.GEMMA_E4B),
-            EngineRun("Gemini (cloud, your key)", null),
+            EngineRun("Whisper large-v3-turbo · offline", SpeechModel.WHISPER_TURBO),
+            EngineRun("Gemma 4 E2B · offline", SpeechModel.GEMMA_E2B),
+            EngineRun("Gemma 4 E4B · offline", SpeechModel.GEMMA_E4B),
+            EngineRun("Gemini · cloud", null),
         )
     }
 
@@ -128,102 +127,103 @@ private fun SpeechLab() {
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
-            .safeDrawingPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("Speech test bench", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-        Small("Record once, then compare how each model recognises the same recording. Offline models run on the phone.")
+    SettingsPage("Speech test bench", onBack) {
+        Text(
+            "Record once, then compare how each recogniser handles the same recording. " +
+                "Download models and add a Gemini key in Voice input.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp),
+        )
 
-        // 1. Models
-        Title("1. Models")
-        SpeechModel.entries.forEach { m ->
-            Card {
-                Text("${m.title} · ${m.sizeMb} MB", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-                Small(statuses[m] ?: "…")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val st = statuses[m].orEmpty()
-                    if (st == "not downloaded" || st == "download failed") {
-                        OutlinedButton(onClick = { files.download(m) }) { Text("Download") }
-                    } else {
-                        OutlinedButton(onClick = { files.delete(m) }) { Text("Delete") }
+        GroupLabel("Recording")
+        Group({ shape ->
+            SettingsBlock(shape) {
+                if (!hasMic) {
+                    Button(onClick = { askMic.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow microphone") }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Button(onClick = {
+                            if (!recording) {
+                                recorder.start()
+                                recording = true
+                            } else {
+                                val result = recorder.stop()
+                                recording = false
+                                pcm = result
+                                runs.forEach { it.text = ""; it.cleaned = null; it.status = "" }
+                                scope.launch(Dispatchers.IO) { lastRecording(context).writeBytes(Audio.wav(result)) }
+                            }
+                        }) { Text(if (recording) "Stop" else "Record") }
+                        Text(
+                            if (recording) "● ${fmt(elapsed)}"
+                            else pcm?.let { "Last recording: ${fmt(it.size / SAMPLE_RATE.toDouble())}" } ?: "No recording yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
+                    if (recording) {
+                        Box(
+                            Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                        ) {
+                            Box(Modifier.fillMaxWidth(level).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+                        }
+                    }
+                    Text(
+                        "Speak as you normally dictate, 1 to 10 minutes. Recording starts the moment you tap.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
-        }
-        Card {
-            Text("Gemini in the cloud (optional)", fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-            Small("Your own key from aistudio.google.com. Used only when you run it here.")
-            OutlinedTextField(
-                value = geminiKey, onValueChange = { geminiKey = it; prefs.geminiKey = it },
-                label = { Text("API key") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = geminiModel, onValueChange = { geminiModel = it; prefs.geminiModel = it },
-                label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        })
 
-        // 2. Record
-        Title("2. Record")
-        Small("Speak as you normally dictate, 1 to 10 minutes. Recording starts the moment you tap.")
-        if (!hasMic) {
-            Button(onClick = { askMic.launch(Manifest.permission.RECORD_AUDIO) }) { Text("Allow microphone") }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = {
-                    if (!recording) {
-                        recorder.start()
-                        recording = true
-                    } else {
-                        val result = recorder.stop()
-                        recording = false
-                        pcm = result
-                        runs.forEach { it.text = ""; it.cleaned = null; it.status = "" }
-                        scope.launch(Dispatchers.IO) { lastRecording(context).writeBytes(Audio.wav(result)) }
-                    }
-                }) { Text(if (recording) "Stop" else "Record") }
-                Text(
-                    if (recording) "● ${fmt(elapsed)}" else pcm?.let { "Recording: ${fmt(it.size / SAMPLE_RATE.toDouble())}" } ?: "No recording yet",
-                    fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-            }
-            if (recording) {
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                    Box(Modifier.fillMaxWidth(level).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
-                }
-            }
-        }
-
-        // 3. Recognise
-        Title("3. Recognise")
+        GroupLabel("Recognisers")
         val audio = pcm
         runs.forEach { r ->
-            Card {
-                Text(r.label, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
-                if (r.status.isNotEmpty()) Small(r.status)
-                val rm = r.model
-                val ready = if (rm == null) geminiKey.isNotBlank() else statuses[rm] == "ready"
-                if (!r.busy && audio != null && ready && !recording) {
-                    Button(onClick = { scope.launch { recognise(r, audio, files, geminiKey, geminiModel) } }) { Text("Run") }
-                }
-                if (r.text.isNotEmpty()) {
-                    SelectionContainer { Text(r.text, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface) }
-                    if (!r.busy && r.cleaned == null) {
-                        OutlinedButton(onClick = { scope.launch { clean(r) } }) { Text("Clean up with Nano 4 Full") }
-                    }
-                }
-                r.cleaned?.let {
-                    Small("After Nano 4 Full:")
-                    SelectionContainer { Text(it, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface) }
+            val rm = r.model
+            val ready = if (rm == null) prefs.geminiKey.isNotBlank() else statuses[rm] == "ready"
+            val subtitle = r.status.ifEmpty {
+                when {
+                    rm == null && !ready -> "Add your key in Voice input"
+                    rm != null && !ready -> (statuses[rm] ?: "…") + " · download in Voice input"
+                    audio == null -> "Record something first"
+                    else -> "Ready"
                 }
             }
+            val rows = mutableListOf<@Composable (Shape) -> Unit>()
+            rows += { shape ->
+                SettingsRow(
+                    shape, r.label, subtitle = subtitle,
+                    trailing = {
+                        if (!r.busy && audio != null && ready && !recording) {
+                            FilledTonalButton(onClick = { scope.launch { recognise(r, audio, files, prefs.geminiKey, prefs.geminiModel) } }) {
+                                Text("Run")
+                            }
+                        }
+                    },
+                )
+            }
+            if (r.text.isNotEmpty()) {
+                rows += { shape ->
+                    SettingsBlock(shape) {
+                        SelectionContainer {
+                            Text(r.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                        if (!r.busy && r.cleaned == null) {
+                            FilledTonalButton(onClick = { scope.launch { clean(r) } }) { Text("Tidy up with Nano 4 Full") }
+                        }
+                        r.cleaned?.let {
+                            Text("After Nano 4 Full", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                            SelectionContainer {
+                                Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                    }
+                }
+            }
+            Group(*rows.toTypedArray())
         }
     }
 }
@@ -287,22 +287,3 @@ private suspend fun clean(r: EngineRun) {
     r.busy = false
 }
 
-@Composable
-private fun Title(text: String) =
-    Text(text, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-
-@Composable
-private fun Small(text: String) =
-    Text(text, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-@Composable
-private fun Card(content: @Composable () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) { content() }
-}

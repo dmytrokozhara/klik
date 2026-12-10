@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -183,11 +182,10 @@ private fun MainScreen(
         Group(
             { shape ->
                 SettingsBlock(shape) {
-                    OutlinedTextField(
+                    KlikTextField(
                         value = test,
                         onValueChange = { test = it },
-                        label = { Text(stringResource(R.string.setup_test_hint)) },
-                        modifier = Modifier.fillMaxWidth(),
+                        label = stringResource(R.string.setup_test_hint),
                         minLines = 2,
                     )
                 }
@@ -322,13 +320,13 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    KlikTextField(
                         value = geminiKey, onValueChange = { geminiKey = it; prefs.geminiKey = it },
-                        label = { Text("API key") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        label = "API key", singleLine = true,
                     )
-                    OutlinedTextField(
+                    KlikTextField(
                         value = geminiModel, onValueChange = { geminiModel = it; prefs.geminiModel = it },
-                        label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        label = "Model", singleLine = true,
                     )
                 }
             },
