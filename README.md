@@ -15,7 +15,7 @@ Stock keyboards keep "fixing" what you type and get glitchy with every update. K
 - **What you press is what you get.** No suggestions, no autocorrect, no surprise changes.
 - **Smart features are opt-in, per press.** Voice, text fixing and translation run only when you tap their button, and always show you the change before applying it.
 - **Your keys, your API.** Cloud features will use *your own* Gemini or Claude API key, stored encrypted on the phone. No Klik server in the middle.
-- **Nothing leaves the phone unless you ask.** Klik does not even have internet permission yet. Clipboard history is stored only on the phone, and anything an app marks as sensitive (passwords) is never stored.
+- **Nothing leaves the phone unless you ask.** Klik's own code makes no network requests. Clipboard history is stored only on the phone, and anything an app marks as sensitive (passwords) is never stored. Note: since 0.3 the APK lists the internet permission, added by Google's ML Kit library for the built-in AI check; whether Klik keeps it is still being decided.
 
 ## Status
 

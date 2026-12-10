@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Key-press vibration. Klik has no INTERNET permission: everything stays on the phone. -->
+    <!-- Key-press vibration. Klik's own code makes no network requests; ML Kit (built-in AI check) adds INTERNET. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
