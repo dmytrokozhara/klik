@@ -178,7 +178,10 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
             else -> {
                 // Left (hardest to reach): the occasional "paste what you just copied", else settings.
                 val fresh = store.find(state.freshClip)
-                if (fresh != null && state.panel == Panel.KEYS) {
+                val code = state.freshCode
+                if (code != null && state.panel == Panel.KEYS) {
+                    Box(Modifier.padding(start = 4.dp)) { CodeChip(code) { listener.onFreshTap() } }
+                } else if (fresh != null && state.panel == Panel.KEYS) {
                     // Capped so a long copied text never pushes the buttons off the toolbar.
                     Box(Modifier.padding(start = 4.dp).widthIn(max = 170.dp)) { FreshChip(fresh, store) { listener.onFreshTap() } }
                 } else {
@@ -201,10 +204,70 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
                     R.drawable.ic_content_paste, R.string.toolbar_clipboard,
                     active = state.panel == Panel.CLIPBOARD,
                 ) { listener.onToolbar(ToolbarAction.CLIPBOARD) }
-                ToolbarButton(R.drawable.ic_auto_awesome, R.string.toolbar_fix) { listener.onToolbar(ToolbarAction.FIX) }
+                FixButton(listener)
                 MicButton(listener)
             }
         }
+    }
+}
+
+/**
+ * ✦ Tap: fix the selection or the whole field. Hold ~0.5 s: a double tick, and it translates
+ * instead (into the other of your two languages).
+ */
+@Composable
+private fun FixButton(listener: KeyboardListener) {
+    var held by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .size(TOOLBAR_HEIGHT)
+            .clip(CircleShape)
+            .background(if (held) colors.tertiaryContainer else Color.Transparent)
+            .pointerInput(Unit) {
+                coroutineScope {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false).consume()
+                        held = false
+                        val hold = launch {
+                            delay(MIC_HOLD_MS)
+                            held = true
+                            listener.onToolbar(ToolbarAction.FIX_TRANSLATE)
+                        }
+                        do {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                        hold.cancel()
+                        if (!held) listener.onToolbar(ToolbarAction.FIX)
+                        held = false
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_auto_awesome),
+            contentDescription = stringResource(R.string.toolbar_fix),
+            tint = if (held) colors.onTertiaryContainer else colors.onSurfaceVariant,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+/** A one-time code from the clipboard: tap to type just the code. */
+@Composable
+private fun CodeChip(code: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(MaterialTheme.colorScheme.tertiaryContainer)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("🔑 $code", color = MaterialTheme.colorScheme.onTertiaryContainer, fontSize = 15.sp, letterSpacing = 1.sp)
     }
 }
 
@@ -324,7 +387,7 @@ private fun RowScope.FixBar(state: KeyboardState, listener: KeyboardListener) {
     val colors = MaterialTheme.colorScheme
     val f = state.fix
     ToolbarButton(R.drawable.ic_close, R.string.cancel) { listener.onToolbar(ToolbarAction.FIX_CLOSE) }
-    Text(stringResource(R.string.fix_title), color = colors.onSurface, fontSize = 16.sp, modifier = Modifier.padding(start = 4.dp))
+    Text(f?.pair ?: stringResource(R.string.fix_title), color = colors.onSurface, fontSize = 16.sp, modifier = Modifier.padding(start = 4.dp))
     Spacer(Modifier.weight(1f))
     if (f != null && f.deepAvailable && f.result != null && !f.refining) {
         Box(

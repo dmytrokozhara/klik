@@ -12,7 +12,7 @@ enum class Shift { OFF, ONCE, LOCK }
 /** What the Enter key does in the current field, which decides its icon. */
 enum class EnterKind { RETURN, SEND, SEARCH, GO, DONE }
 
-enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD, SAVED, BACK, DELETE, FIX_ACCEPT, FIX_CLOSE, FIX_DEEP }
+enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD, SAVED, BACK, DELETE, FIX_ACCEPT, FIX_CLOSE, FIX_DEEP, FIX_TRANSLATE }
 
 /** What fills the area under the toolbar. */
 enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI, FIX }
@@ -32,6 +32,8 @@ data class FixState(
     val refining: Boolean = false,
     /** Gemma is downloaded, so "Deeper" can be offered. */
     val deepAvailable: Boolean = false,
+    /** Translation instead of fixing: the panel shows the result plainly, titled with the pair. */
+    val pair: String? = null,
 )
 
 enum class ClipAction { PIN, UNPIN, SAVE, DELETE, RENAME, CANCEL, RENAME_DONE, RENAME_CANCEL }
@@ -91,6 +93,8 @@ class KeyboardState(
 
     /** The clip copied in the last few minutes, offered as a one-tap paste in the toolbar. */
     var freshClip by mutableStateOf<Long?>(null)
+    /** A one-time code just copied (from an SMS or email): shown as its own chip, never kept. */
+    var freshCode by mutableStateOf<String?>(null)
 
     var fix by mutableStateOf<FixState?>(null)
 

@@ -137,8 +137,17 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         }
     }
 
+    /** Each time the keyboard appears it starts in the main language (the one you speak). */
+    override fun onWindowShown() {
+        super.onWindowShown()
+        if (!prefs.openWithMainLanguage) return
+        val main = prefs.speakLanguage.takeIf { it in languages } ?: languages.firstOrNull() ?: return
+        setLanguage(main)
+    }
+
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        clips.reloadIfChanged()
         haptics.enabled = prefs.haptics
         languages = orderedLanguages()
         state.enter = enterKind(info)
@@ -302,6 +311,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             ToolbarAction.FIX_ACCEPT -> acceptFix()
             ToolbarAction.FIX_CLOSE -> closeFix()
             ToolbarAction.FIX_DEEP -> deepFix()
+            ToolbarAction.FIX_TRANSLATE -> startTranslateText()
             ToolbarAction.NOTE ->
                 state.message = getString(R.string.toolbar_coming_soon)
         }
@@ -400,6 +410,50 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         }
     }
 
+    /**
+     * ✦ held: translates the selection (or the whole field) between your two languages: from
+     * whichever the text is in, into the other one. Google's offline translator; Gemma if chosen.
+     */
+    private fun startTranslateText() {
+        val ic = currentInputConnection ?: return
+        haptics.double()
+        val selected = ic.getSelectedText(0)?.toString()
+        val whole = selected.isNullOrEmpty()
+        val text = if (whole) ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.text?.toString().orEmpty() else selected!!
+        if (text.isBlank()) {
+            state.message = getString(R.string.fix_nothing)
+            return
+        }
+        state.selectedClip = null
+        state.fix = FixState(text, whole, pair = "…")
+        state.panel = Panel.FIX
+        fixJob?.cancel()
+        fixJob = lifecycleScope.launch {
+            val f = state.fix ?: return@launch
+            try {
+                val from = LanguageGuess.of(text, prefs.speakLanguage, prefs.translateTo, state.letters.id)
+                val to = if (from == prefs.translateTo) prefs.speakLanguage.takeIf { it != from } ?: (if (from == "en") "uk" else "en")
+                else prefs.translateTo
+                val badge = { c: String -> Languages.of(c)?.badge ?: c.uppercase() }
+                state.fix = f.copy(pair = "${badge(from)} → ${badge(to)}")
+                val fast = prefs.translateEngine != "gemma" && FastTranslate.supports(from) && FastTranslate.supports(to)
+                val out = if (fast) FastTranslate.translate(text, from, to) else {
+                    val gemma = dictation.textModel() ?: error(getString(R.string.fix_need_gemma))
+                    try {
+                        TextAi.translate(gemma, listOf(text), Languages.of(from)?.english ?: from, Languages.of(to)?.english ?: to)
+                    } finally {
+                        dictation.releaseTextModelSoon()
+                    }
+                }
+                state.fix = state.fix?.copy(result = out)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                state.fix = state.fix?.copy(error = getString(R.string.dict_failed, e.message ?: e.javaClass.simpleName))
+            }
+        }
+    }
+
     private fun acceptFix() {
         val f = state.fix ?: return
         val result = f.result ?: return
@@ -450,6 +504,11 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
 
     override fun onFreshTap() {
         haptics.tap()
+        state.freshCode?.let { code ->
+            currentInputConnection?.commitText(code, 1)
+            state.freshCode = null
+            return
+        }
         val clip = clips.find(state.freshClip) ?: return
         if (paste(clip)) state.freshClip = null
     }
@@ -572,7 +631,25 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         } else {
             val text = item.text?.toString() ?: return
             if (text.isBlank()) return
+            // A one-time code: its own chip, never kept in the history.
+            OneTimeCode.find(text)?.let { code -> showCode(code, text); return }
             markFresh(clips.addText(text).id)
+        }
+    }
+
+    private var codeJob: kotlinx.coroutines.Job? = null
+
+    /** Shows [code] for 5 minutes, then forgets it (and clears it from the clipboard if it's still there). */
+    private fun showCode(code: String, copied: String) {
+        state.freshCode = code
+        state.freshClip = null
+        codeJob?.cancel()
+        codeJob = lifecycleScope.launch {
+            kotlinx.coroutines.delay(OneTimeCode.LIFETIME_MS)
+            if (state.freshCode == code) state.freshCode = null
+            runCatching {
+                if (clipboard.primaryClip?.getItemAt(0)?.text?.toString() == copied) clipboard.clearPrimaryClip()
+            }
         }
     }
 

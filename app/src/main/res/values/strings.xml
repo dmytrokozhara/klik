@@ -153,4 +153,14 @@
     <string name="voice_translate_fast_note">About 30 MB per language, instant, little memory</string>
     <string name="voice_translate_gemma">More precise · Gemma</string>
     <string name="voice_translate_gemma_note">Slower; takes 3.7 GB of memory while it works</string>
+    <string name="settings_open_main">Open in the main language</string>
+    <string name="settings_open_main_summary">Each time the keyboard appears it starts in %1$s (the language you speak, set under Voice input)</string>
+    <string name="backup_title">Backup</string>
+    <string name="backup_save">Save a copy</string>
+    <string name="backup_save_summary">Settings, replacements, Pinned and Saved clips, to a file you choose (e.g. Google Drive). Keep it private: it holds your clips.</string>
+    <string name="backup_restore">Restore from a copy</string>
+    <string name="backup_restore_summary">Pick the backup file; clips are added to the ones here</string>
+    <string name="backup_saved">Copy saved</string>
+    <string name="backup_restored">Restored: %1$d clips added</string>
+    <string name="backup_failed">Didn\'t work: %1$s</string>
 </resources>

@@ -54,6 +54,11 @@ class Prefs(context: Context) {
         get() = sp.getString("translate_engine", "fast").orEmpty()
         set(value) = sp.edit().putString("translate_engine", value).apply()
 
+    /** Every time the keyboard opens, start with the main language (the one you speak). */
+    var openWithMainLanguage: Boolean
+        get() = sp.getBoolean("open_main_language", true)
+        set(value) = sp.edit().putBoolean("open_main_language", value).apply()
+
     /** "Heard → written" pairs for dictation, one per line, e.g. "Клод = Claude". */
     var replacements: String
         get() = sp.getString(KEY_REPLACEMENTS, DEFAULT_REPLACEMENTS).orEmpty()

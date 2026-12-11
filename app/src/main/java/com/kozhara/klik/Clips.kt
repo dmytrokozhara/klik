@@ -44,6 +44,63 @@ class ClipStore(private val context: Context) {
     var clips by mutableStateOf(load())
         private set
 
+    private var loadedAt = index.lastModified()
+
+    /** Picks up changes written by another copy of the store (a restore in settings). */
+    fun reloadIfChanged() {
+        if (index.lastModified() != loadedAt) {
+            clips = load()
+            loadedAt = index.lastModified()
+        }
+    }
+
+    /** Pinned and Saved clips, for a backup copy. Images come as base64. */
+    fun exportKept(): JSONArray {
+        val arr = JSONArray()
+        clips.filter { it.state != ClipState.RECENT }.forEach { c ->
+            val o = JSONObject()
+                .put("text", c.text ?: JSONObject.NULL)
+                .put("mime", c.mime ?: JSONObject.NULL)
+                .put("state", c.state.name)
+                .put("name", c.name ?: JSONObject.NULL)
+            fileOf(c)?.let { o.put("image", android.util.Base64.encodeToString(it.readBytes(), android.util.Base64.NO_WRAP)) }
+            if (c.text != null || o.has("image")) arr.put(o)
+        }
+        return arr
+    }
+
+    /** Adds clips from a backup copy; ones already here (same text) are skipped. Returns how many were added. */
+    fun importKept(arr: JSONArray): Int {
+        var added = 0
+        val now = System.currentTimeMillis()
+        val list = clips.toMutableList()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val text = o.optStringOrNull("text")
+            if (text != null && list.any { it.text == text }) continue
+            val state = runCatching { ClipState.valueOf(o.getString("state")) }.getOrDefault(ClipState.SAVED)
+            var file: String? = null
+            o.optStringOrNull("image")?.let { b64 ->
+                file = "restored-${now}-$i"
+                File(dir, file!!).writeBytes(android.util.Base64.decode(b64, android.util.Base64.NO_WRAP))
+            }
+            if (text == null && file == null) continue
+            val id = (list.maxOfOrNull { it.id } ?: now).coerceAtLeast(now) + 1
+            list += Clip(id, text, file, o.optStringOrNull("mime"), null, now, now, state, if (state == ClipState.PINNED) now + i else 0, o.optStringOrNull("name"))
+            added++
+        }
+        clips = list
+        // Never more pins than allowed: the oldest extra ones become Saved.
+        val extra = pinned.dropLast(MAX_PINNED)
+        if (extra.isNotEmpty()) {
+            val ids = extra.map { it.id }.toSet()
+            clips = clips.map { if (it.id in ids) it.copy(state = ClipState.SAVED, name = it.name ?: defaultName(it)) else it }
+        }
+        persist()
+        loadedAt = index.lastModified()
+        return added
+    }
+
     val pinned: List<Clip> get() = clips.filter { it.state == ClipState.PINNED }.sortedBy { it.pinnedAt }
     val saved: List<Clip> get() = clips.filter { it.state == ClipState.SAVED }.sortedByDescending { maxOf(it.used, it.created) }
     val recent: List<Clip> get() = clips.filter { it.state == ClipState.RECENT }.sortedByDescending { it.created }
@@ -176,6 +233,7 @@ class ClipStore(private val context: Context) {
         val tmp = File(dir, "clips.json.tmp")
         tmp.writeText(arr.toString())
         tmp.renameTo(index)
+        loadedAt = index.lastModified()
     }
 
     private fun load(): List<Clip> = try {

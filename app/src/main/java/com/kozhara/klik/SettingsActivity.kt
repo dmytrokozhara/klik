@@ -226,6 +226,21 @@ private fun PreferencesScreen(back: () -> Unit) {
     val prefs = remember { Prefs(context) }
     var haptics by remember { mutableStateOf(prefs.haptics) }
     var autoCap by remember { mutableStateOf(prefs.autoCapitalize) }
+    var openMain by remember { mutableStateOf(prefs.openWithMainLanguage) }
+    var backupNote by remember { mutableStateOf<String?>(null) }
+    val savedText = stringResource(R.string.backup_saved)
+    val restoredText = stringResource(R.string.backup_restored)
+    val failedText = stringResource(R.string.backup_failed)
+    val saveBackup = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) backupNote = runCatching { Backup.write(context, uri); savedText }.getOrElse { failedText.format(it.message ?: "") }
+    }
+    val openBackup = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) backupNote = runCatching { restoredText.format(Backup.read(context, uri)) }.getOrElse { failedText.format(it.message ?: "") }
+    }
     fun shotsAllowed() = context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
     var shots by remember { mutableStateOf(shotsAllowed()) }
     val askShots = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -249,6 +264,15 @@ private fun PreferencesScreen(back: () -> Unit) {
                 )
             },
             { shape ->
+                val main = (Languages.of(prefs.speakLanguage) ?: Languages.default()).native
+                SettingsRow(
+                    shape, stringResource(R.string.settings_open_main),
+                    subtitle = stringResource(R.string.settings_open_main_summary, main),
+                    onClick = { openMain = !openMain; prefs.openWithMainLanguage = openMain },
+                    trailing = { Switch(checked = openMain, onCheckedChange = { openMain = it; prefs.openWithMainLanguage = it }) },
+                )
+            },
+            { shape ->
                 SettingsRow(
                     shape, stringResource(R.string.settings_autocap),
                     subtitle = stringResource(R.string.settings_autocap_summary),
@@ -262,6 +286,23 @@ private fun PreferencesScreen(back: () -> Unit) {
                     subtitle = stringResource(R.string.settings_screenshots_summary),
                     onClick = toggleShots,
                     trailing = { Switch(checked = shots, onCheckedChange = { toggleShots() }) },
+                )
+            },
+        )
+        GroupLabel(stringResource(R.string.backup_title))
+        Group(
+            { shape ->
+                SettingsRow(
+                    shape, stringResource(R.string.backup_save), icon = R.drawable.ic_download,
+                    subtitle = stringResource(R.string.backup_save_summary),
+                    onClick = { saveBackup.launch("klik-backup.json") },
+                )
+            },
+            { shape ->
+                SettingsRow(
+                    shape, stringResource(R.string.backup_restore), icon = R.drawable.ic_open_in_new,
+                    subtitle = backupNote ?: stringResource(R.string.backup_restore_summary),
+                    onClick = { openBackup.launch(arrayOf("application/json", "application/octet-stream", "*/*")) },
                 )
             },
         )

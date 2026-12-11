@@ -552,6 +552,13 @@ fun FixPanel(state: KeyboardState, modifier: Modifier) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 Text(stringResource(R.string.fix_working), color = colors.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
             }
+            f.pair != null -> Text(
+                f.result.orEmpty(),
+                color = colors.onSurface,
+                fontSize = 16.sp,
+                lineHeight = 24.sp,
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+            )
             f.result == f.original && !f.refining -> FixMessage(stringResource(R.string.fix_no_changes) + (f.details?.let { "\n\n$it" } ?: ""))
             else -> {
                 val text = remember(f.original, f.result) {
