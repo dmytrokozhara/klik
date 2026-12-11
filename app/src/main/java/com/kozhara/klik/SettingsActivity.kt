@@ -462,11 +462,12 @@ private fun AboutScreen(back: () -> Unit) {
         val credits = listOf(
             "NVIDIA Parakeet TDT 0.6B v3" to "CC-BY-4.0 · speech recognition",
             "sherpa-onnx (k2-fsa)" to "Apache-2.0 · runs Parakeet",
+            "OpenAI Whisper, whisper.cpp" to "MIT · speech in other languages",
             "Gemma 4 E4B (Google)" to "Gemma Terms of Use · translation, ✦ fix",
             "LiteRT-LM (Google)" to "Apache-2.0 · runs Gemma",
             "Hunspell" to "MPL-1.1 / GPL-2.0 / LGPL-2.1 · spell checking",
             "dict_uk (brown-uk)" to "MPL-1.1 / GPL / LGPL · Ukrainian dictionary",
-            "English dictionaries (LibreOffice)" to "LGPL / BSD-style · en_GB, en_US",
+            "LibreOffice dictionaries" to "each under its own licence · other languages",
             "Material Symbols" to "Apache-2.0 · icons",
             "Emoji metadata (Google Fonts)" to "Apache-2.0 · emoji order",
         )
