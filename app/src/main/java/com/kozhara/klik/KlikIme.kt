@@ -86,6 +86,11 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             }
         }
         screenshots.start()
+        // Gemma for ✦ and translation loads in the background, so the first press doesn't wait.
+        lifecycleScope.launch {
+            kotlinx.coroutines.delay(3000)
+            if (dictation.hasTextModel()) runCatching { dictation.textModel() }
+        }
         // The dictionary for the ✦ fix loads in the background too.
         lifecycleScope.launch { runCatching { Spell.get(this@KlikIme, spellLanguages()) } }
         // Load the speech model in the background, so the first dictation starts writing at once.
@@ -341,12 +346,19 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
                 state.fix = f.copy(result = quick.text, refining = gemmaReady, details = foundText(quick.found, null))
                 if (!gemmaReady) return@launch
                 // Stage 2, a few seconds: Gemma picks by meaning and fixes what a dictionary can't see.
+                val t0 = System.currentTimeMillis()
                 val gemma = dictation.textModel() ?: run { state.fix = state.fix?.copy(refining = false); return@launch }
-                val r = TextAi.fix(gemma, spell, text)
+                val loaded = System.currentTimeMillis()
+                val r = TextAi.fix(gemma, spell, text) { partial -> state.fix = state.fix?.copy(result = partial) }
+                val done = System.currentTimeMillis()
+                // Where Gemma ran and how long it took: the reason when it feels slow.
+                val timing = "Gemma: ${gemma.backend}" + (gemma.gpuError?.let { " ($it)" } ?: "") +
+                    (if (loaded - t0 > 300) ", loaded in %.1f s".format((loaded - t0) / 1000.0) else "") +
+                    ", checked in %.1f s".format((done - loaded) / 1000.0)
                 state.fix = state.fix?.copy(
-                    result = if (r.gemma == "used") r.text else quick.text,
+                    result = r.text,
                     refining = false,
-                    details = foundText(r.found, r.gemma),
+                    details = foundText(r.found, r.gemma) + "\n" + timing,
                 )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

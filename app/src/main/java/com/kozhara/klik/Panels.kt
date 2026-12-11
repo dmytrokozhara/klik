@@ -592,6 +592,10 @@ fun FixPanel(state: KeyboardState, modifier: Modifier) {
                             Text(stringResource(R.string.fix_refining), color = colors.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
                         }
                     }
+                    else f.details?.lines()?.lastOrNull()?.takeIf { it.startsWith("Gemma:") }?.let { line ->
+                        // Where Gemma ran and how long it took.
+                        Text(line, color = colors.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
+                    }
                 }
             }
         }

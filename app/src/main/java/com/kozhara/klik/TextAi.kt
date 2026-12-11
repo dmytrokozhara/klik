@@ -53,31 +53,73 @@ object TextAi {
     /** What the fix produced, and what happened on the way (shown when nothing changed). */
     class FixResult(val text: String, val found: List<Misspelling>, val gemma: String)
 
-    suspend fun fix(model: GemmaEngine?, spell: Spell, text: String): FixResult {
-        val out = StringBuilder()
+    /**
+     * Gemma only looks at the sentences that have typos (all of them if none has), one small
+     * piece at a time, best guesses from the dictionary everywhere else. [onProgress] gets the
+     * whole text after every piece, so the result fills in while Gemma works.
+     */
+    suspend fun fix(model: GemmaEngine?, spell: Spell, text: String, onProgress: (String) -> Unit = {}): FixResult {
+        val parts = sentences(text)
         val found = mutableListOf<Misspelling>()
-        var gemma = if (model == null) "none" else "used"
-        for (piece in splitText(text)) {
-            val core = piece.trim()
-            if (core.isEmpty()) { out.append(piece); continue }
-            val miss = spell.misspellings(core)
-            found += miss
-            var result = if (model == null) applySure(core, miss) else {
-                val answer = tidy(model.generate(fixPrompt(core, miss)))
+        val miss = parts.map { p -> spell.misspellings(p).also { found += it } }
+        val result = parts.mapIndexed { i, p -> applyBest(p, miss[i]) }.toMutableList()
+        if (model == null) return FixResult(result.joinToString(""), found, "none")
+
+        var gemma = "used"
+        val flagged = parts.indices.filter { miss[it].isNotEmpty() && parts[it].isNotBlank() }
+        val todo = flagged.ifEmpty { parts.indices.filter { parts[it].isNotBlank() } }
+        for (group in groupAdjacent(todo, parts)) {
+            val original = group.joinToString("") { parts[it] }
+            val core = original.trim()
+            val groupMiss = group.flatMap { miss[it] }
+            val answer = tidy(model.generate(fixPrompt(core, groupMiss)))
+            val fixed = when {
+                answer.isEmpty() -> { gemma = "empty"; null }
+                echoed(answer, core) -> { gemma = "echo"; null }
                 // Typos change few letters even when they change many words, so compare letters.
-                when {
-                    answer.isEmpty() -> { gemma = "empty"; core }
-                    echoed(answer, core) -> { gemma = "echo"; core }
-                    charChange(core, answer) > 0.45 -> { gemma = "too_much:" + answer.take(120); core }
-                    else -> answer
-                }
-            }
-            // Anything the model left untouched but the dictionary is sure about.
-            result = applySure(result, spell.misspellings(result).filter { m -> miss.any { it.word == m.word } })
-            val lead = piece.substring(0, piece.indexOf(core))
-            out.append(lead).append(result).append(piece.substring(lead.length + core.length))
+                charChange(core, answer) > 0.45 -> { gemma = "too_much:" + answer.take(120); null }
+                else -> applySure(answer, spell.misspellings(answer).filter { m -> groupMiss.any { it.word == m.word } })
+            } ?: continue
+            // The group's text goes in its first sentence's place, keeping the spacing around it.
+            val lead = original.substring(0, original.indexOf(core))
+            val tail = original.substring(lead.length + core.length)
+            group.forEachIndexed { k, i -> result[i] = if (k == 0) lead + fixed + tail else "" }
+            onProgress(result.joinToString(""))
         }
-        return FixResult(out.toString(), found, gemma)
+        return FixResult(result.joinToString(""), found, gemma)
+    }
+
+    /** Sentences (and line breaks) that put back together give exactly [text]. */
+    private fun sentences(text: String): List<String> {
+        val out = mutableListOf<String>()
+        var start = 0
+        for (m in Regex("[.!?…]+[\"»)]*\\s+|\\n+").findAll(text)) {
+            out += text.substring(start, m.range.last + 1)
+            start = m.range.last + 1
+        }
+        if (start < text.length) out += text.substring(start)
+        return out
+    }
+
+    /** Neighbouring sentences go to Gemma together, up to a few hundred characters. */
+    private fun groupAdjacent(indices: List<Int>, parts: List<String>): List<List<Int>> {
+        val groups = mutableListOf<MutableList<Int>>()
+        for (i in indices) {
+            val last = groups.lastOrNull()
+            if (last != null && last.last() == i - 1 && last.sumOf { parts[it].length } + parts[i].length <= 400) last += i
+            else groups += mutableListOf(i)
+        }
+        return groups
+    }
+
+    /** The dictionary's best guess for every unknown word (what stage 1 shows). */
+    private fun applyBest(text: String, miss: List<Misspelling>): String {
+        val sb = StringBuilder(text)
+        for (m in miss.sortedByDescending { it.start }) {
+            val best = m.candidates.firstOrNull() ?: continue
+            if (best.second <= 1.0) sb.replace(m.start, m.end, best.first)
+        }
+        return sb.toString()
     }
 
     /** Share of letters changed (edit distance / length). */
