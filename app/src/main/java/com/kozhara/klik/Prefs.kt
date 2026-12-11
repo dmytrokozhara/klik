@@ -49,6 +49,11 @@ class Prefs(context: Context) {
         get() = sp.getString("translate_to", null) ?: if (speakLanguage == "en") "uk" else "en"
         set(value) = sp.edit().putString("translate_to", value).apply()
 
+    /** Translation: "fast" (ML Kit, offline, small) or "gemma" (more precise, slower, 3.7 GB while working). */
+    var translateEngine: String
+        get() = sp.getString("translate_engine", "fast").orEmpty()
+        set(value) = sp.edit().putString("translate_engine", value).apply()
+
     /** "Heard → written" pairs for dictation, one per line, e.g. "Клод = Claude". */
     var replacements: String
         get() = sp.getString(KEY_REPLACEMENTS, DEFAULT_REPLACEMENTS).orEmpty()

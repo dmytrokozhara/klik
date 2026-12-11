@@ -303,7 +303,7 @@ class Dictation(
                 ui.status = context.getString(R.string.dict_nano_unavailable)
                 return
             }
-            TextAi.cleanup(gemma, finals).trim()
+            TextAi.cleanup(gemma, finals).trim().also { releaseTextModelSoon() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -326,12 +326,12 @@ class Dictation(
             return
         }
         ui.status = context.getString(R.string.dict_translating)
+        val from = Languages.of(prefs.speakLanguage) ?: Languages.default()
+        val to = Languages.of(prefs.translateTo) ?: Languages.of("en")!!
         val english = try {
-            textModel()?.let {
-                val from = Languages.of(prefs.speakLanguage) ?: Languages.default()
-                val to = Languages.of(prefs.translateTo) ?: Languages.of("en")!!
-                TextAi.translate(it, finals, from.english, to.english).trim()
-            }.orEmpty()
+            val fast = prefs.translateEngine != "gemma" && FastTranslate.supports(from.code) && FastTranslate.supports(to.code)
+            if (fast) FastTranslate.translate(ua, from.code, to.code).trim()
+            else textModel()?.let { TextAi.translate(it, finals, from.english, to.english).trim().also { releaseTextModelSoon() } }.orEmpty()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -345,7 +345,7 @@ class Dictation(
             return
         }
         ic.commitText("$english ", 1)
-        ui.undo = DictationUndo(R.string.dict_undo_original, "UA: $ua", "$english ", "$ua ")
+        ui.undo = DictationUndo(R.string.dict_undo_original, "${from.badge}: $ua", "$english ", "$ua ")
     }
 
     /** Replaces [old] right before the cursor with [new]; false if the field no longer ends with it. */
@@ -371,10 +371,30 @@ class Dictation(
 
     fun hasTextModel(): Boolean = files.isReady(SpeechModel.GEMMA_E4B)
 
-    /** Gemma E4B for translation, the ✦ fix and the tidy-up; null if it isn't downloaded. */
+    private var gemmaRelease: Job? = null
+
+    /**
+     * Gemma E4B for the deep ✦ check, the precise translation and the tidy-up; null if it isn't
+     * downloaded. It takes ~3.7 GB of memory, so it is loaded only when asked for and let go a
+     * minute after its last use ([releaseTextModelSoon]).
+     */
     suspend fun textModel(): GemmaEngine? = gemmaLock.withLock {
+        gemmaRelease?.cancel()
         if (!hasTextModel()) return@withLock null
         gemma ?: GemmaEngine.load(files.file(SpeechModel.GEMMA_E4B).path).also { gemma = it }
+    }
+
+    /** Frees Gemma's memory a minute from now, unless it's needed again before then. */
+    fun releaseTextModelSoon() {
+        gemmaRelease?.cancel()
+        gemmaRelease = scope.launch {
+            delay(60_000)
+            gemmaLock.withLock {
+                val g = gemma ?: return@withLock
+                gemma = null
+                withContext(Dispatchers.Default) { g.close() }
+            }
+        }
     }
 
     /** Loads (or reuses) the chosen recogniser; a different one loaded earlier is closed. */

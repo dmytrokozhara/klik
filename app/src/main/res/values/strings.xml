@@ -147,4 +147,10 @@
     <string name="voice_speak">I speak</string>
     <string name="voice_translate_to">Translate into (hold the mic)</string>
     <string name="voice_whisper_note">Whisper: slower, Parakeet doesn\'t know this language</string>
+    <string name="fix_deep">Deeper</string>
+    <string name="voice_translate_engine">Translation</string>
+    <string name="voice_translate_fast">Fast · Google, offline</string>
+    <string name="voice_translate_fast_note">About 30 MB per language, instant, little memory</string>
+    <string name="voice_translate_gemma">More precise · Gemma</string>
+    <string name="voice_translate_gemma_note">Slower; takes 3.7 GB of memory while it works</string>
 </resources>

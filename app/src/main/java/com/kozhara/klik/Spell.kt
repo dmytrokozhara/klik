@@ -31,7 +31,14 @@ data class Misspelling(val word: String, val start: Int, val end: Int, val candi
  */
 class Spell private constructor(private val context: Context) {
 
-    private class Dict(val lang: String, val handles: List<Long>, val rows: String, val script: Character.UnicodeScript)
+    private class Dict(
+        val lang: String,
+        val handles: List<Long>,
+        val rows: String,
+        val script: Character.UnicodeScript,
+        /** How common each word is (subtitles corpus, top 50 000), to prefer "можна" over "поєна". */
+        val freq: Map<String, Int>,
+    )
 
     private val dicts = mutableMapOf<String, Dict>()
     private val lock = Mutex()
@@ -44,7 +51,7 @@ class Spell private constructor(private val context: Context) {
                 val lang = Languages.of(code) ?: continue
                 val files = filesFor(lang) ?: continue
                 val handles = files.map { (aff, dic) -> SpellNative.open(aff.path, dic.path) }
-                dicts[code] = Dict(code, handles, keyboardRows(code), scriptOf(code))
+                dicts[code] = Dict(code, handles, keyboardRows(code), scriptOf(code), frequencies(lang))
             }
         }
     }
@@ -67,9 +74,16 @@ class Spell private constructor(private val context: Context) {
             val cands = same.flatMap { d ->
                 String(SpellNative.candidates(d.handles.first(), w, d.rows), Charsets.UTF_8).lines().mapNotNull { line ->
                     val parts = line.split('\t')
-                    if (parts.size == 2) parts[0] to (parts[1].toDoubleOrNull() ?: 9.0) else null
+                    if (parts.size != 2) return@mapNotNull null
+                    // A common word beats a rare one that is just as close: each 10× more
+                    // frequent is worth a third of a slip.
+                    val count = d.freq[parts[0].lowercase()] ?: 0
+                    val cost = parts[1].toDoubleOrNull() ?: 9.0
+                    Triple(parts[0], cost, cost - 0.33 * kotlin.math.log10(count + 1.0))
                 }
-            }.groupBy { it.first }.map { (c, l) -> matchCase(w, c) to l.minOf { it.second } }.sortedBy { it.second }.take(6)
+            }.groupBy { it.first }
+                .map { (c, l) -> l.minBy { it.third }.let { Triple(matchCase(w, c), it.second, it.third) } }
+                .sortedBy { it.third }.take(6).map { it.first to it.second }
             Misspelling(w, start, start + w.length, cands)
         }.toList()
     }
@@ -106,6 +120,21 @@ class Spell private constructor(private val context: Context) {
             if (!download("$BASE/$path.aff", aff) || !download("$BASE/$path.dic", dic)) return null
         }
         return listOf(aff to dic)
+    }
+
+    /** Word frequencies from the FrequencyWords lists (OpenSubtitles 2018), downloaded once. */
+    private fun frequencies(lang: Lang): Map<String, Int> {
+        val name = when (lang.code) { "zh" -> "zh_cn"; else -> lang.code }
+        val f = File(context.filesDir, "freq/v1/${lang.code}.txt").apply { parentFile?.mkdirs() }
+        if (!f.exists() && !download("$FREQ/$name/${name}_50k.txt", f)) return emptyMap()
+        return runCatching {
+            val map = HashMap<String, Int>(60000)
+            f.forEachLine { line ->
+                val sp = line.lastIndexOf(' ')
+                if (sp > 0) line.substring(sp + 1).toIntOrNull()?.let { map[line.substring(0, sp)] = it }
+            }
+            map
+        }.getOrDefault(emptyMap())
     }
 
     private fun download(url: String, to: File): Boolean = runCatching {
@@ -148,6 +177,7 @@ class Spell private constructor(private val context: Context) {
         private val WORD = Regex("[\\p{L}][\\p{L}\\p{M}'’ʼ\\-]*")
         private val SKIP = Regex("\\S+@\\S+|https?://\\S+|www\\.\\S+|[@#]\\S+")
         private const val BASE = "https://raw.githubusercontent.com/LibreOffice/dictionaries/master"
+        private const val FREQ = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018"
         private const val VERSION = 2
         private val instanceLock = Mutex()
         @Volatile private var instance: Spell? = null

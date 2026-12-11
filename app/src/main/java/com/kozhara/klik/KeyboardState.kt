@@ -12,7 +12,7 @@ enum class Shift { OFF, ONCE, LOCK }
 /** What the Enter key does in the current field, which decides its icon. */
 enum class EnterKind { RETURN, SEND, SEARCH, GO, DONE }
 
-enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD, SAVED, BACK, DELETE, FIX_ACCEPT, FIX_CLOSE }
+enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD, SAVED, BACK, DELETE, FIX_ACCEPT, FIX_CLOSE, FIX_DEEP }
 
 /** What fills the area under the toolbar. */
 enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI, FIX }
@@ -30,6 +30,8 @@ data class FixState(
     val details: String? = null,
     /** The dictionary's result is shown; Gemma is still working on a better one. */
     val refining: Boolean = false,
+    /** Gemma is downloaded, so "Deeper" can be offered. */
+    val deepAvailable: Boolean = false,
 )
 
 enum class ClipAction { PIN, UNPIN, SAVE, DELETE, RENAME, CANCEL, RENAME_DONE, RENAME_CANCEL }

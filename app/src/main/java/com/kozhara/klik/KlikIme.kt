@@ -86,11 +86,6 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             }
         }
         screenshots.start()
-        // Gemma for ✦ and translation loads in the background, so the first press doesn't wait.
-        lifecycleScope.launch {
-            kotlinx.coroutines.delay(3000)
-            if (dictation.hasTextModel()) runCatching { dictation.textModel() }
-        }
         // The dictionary for the ✦ fix loads in the background too.
         lifecycleScope.launch { runCatching { Spell.get(this@KlikIme, spellLanguages()) } }
         // Load the speech model in the background, so the first dictation starts writing at once.
@@ -306,6 +301,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             ToolbarAction.FIX -> startFix()
             ToolbarAction.FIX_ACCEPT -> acceptFix()
             ToolbarAction.FIX_CLOSE -> closeFix()
+            ToolbarAction.FIX_DEEP -> deepFix()
             ToolbarAction.NOTE ->
                 state.message = getString(R.string.toolbar_coming_soon)
         }
@@ -339,27 +335,10 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         fixJob = lifecycleScope.launch {
             val f = state.fix ?: return@launch
             try {
-                // Stage 1, a moment: the dictionary's best guess for every unknown word.
+                // The dictionary's best guess for every unknown word, the most common one first.
                 val spell = Spell.get(this@KlikIme, spellLanguages())
                 val quick = TextAi.quickFix(spell, text)
-                val gemmaReady = dictation.hasTextModel()
-                state.fix = f.copy(result = quick.text, refining = gemmaReady, details = foundText(quick.found, null))
-                if (!gemmaReady) return@launch
-                // Stage 2, a few seconds: Gemma picks by meaning and fixes what a dictionary can't see.
-                val t0 = System.currentTimeMillis()
-                val gemma = dictation.textModel() ?: run { state.fix = state.fix?.copy(refining = false); return@launch }
-                val loaded = System.currentTimeMillis()
-                val r = TextAi.fix(gemma, spell, text) { partial -> state.fix = state.fix?.copy(result = partial) }
-                val done = System.currentTimeMillis()
-                // Where Gemma ran and how long it took: the reason when it feels slow.
-                val timing = "Gemma: ${gemma.backend}" + (gemma.gpuError?.let { " ($it)" } ?: "") +
-                    (if (loaded - t0 > 300) ", loaded in %.1f s".format((loaded - t0) / 1000.0) else "") +
-                    ", checked in %.1f s".format((done - loaded) / 1000.0)
-                state.fix = state.fix?.copy(
-                    result = r.text,
-                    refining = false,
-                    details = foundText(r.found, r.gemma) + "\n" + timing,
-                )
+                state.fix = f.copy(result = quick.text, details = foundText(quick.found, null), deepAvailable = dictation.hasTextModel())
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -387,6 +366,38 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
                 else -> getString(R.string.fix_gemma_rejected)
             },
         ).joinToString("\n")
+    }
+
+    /**
+     * "Deeper": Gemma checks the sentences with typos by meaning (and real words used wrongly,
+     * commas). Loaded for this only, and let go a minute later.
+     */
+    private fun deepFix() {
+        val f = state.fix ?: return
+        if (f.refining) return
+        haptics.tap()
+        state.fix = f.copy(refining = true, deepAvailable = false)
+        fixJob?.cancel()
+        fixJob = lifecycleScope.launch {
+            try {
+                val spell = Spell.get(this@KlikIme, spellLanguages())
+                val t0 = System.currentTimeMillis()
+                val gemma = dictation.textModel() ?: run { state.fix = state.fix?.copy(refining = false); return@launch }
+                val loaded = System.currentTimeMillis()
+                val r = TextAi.fix(gemma, spell, f.original) { partial -> state.fix = state.fix?.copy(result = partial) }
+                val done = System.currentTimeMillis()
+                val timing = "Gemma: ${gemma.backend}" + (gemma.gpuError?.let { " ($it)" } ?: "") +
+                    ", loaded in %.1f s".format((loaded - t0) / 1000.0) +
+                    ", checked in %.1f s".format((done - loaded) / 1000.0)
+                state.fix = state.fix?.copy(result = r.text, refining = false, details = foundText(r.found, r.gemma) + "\n" + timing)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                state.fix = state.fix?.copy(refining = false, details = getString(R.string.dict_failed, e.message ?: e.javaClass.simpleName))
+            } finally {
+                dictation.releaseTextModelSoon()
+            }
+        }
     }
 
     private fun acceptFix() {

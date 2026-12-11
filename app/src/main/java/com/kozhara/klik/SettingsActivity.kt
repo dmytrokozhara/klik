@@ -43,6 +43,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class SettingsActivity : ComponentActivity() {
 
@@ -279,6 +280,13 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
     var speak by remember { mutableStateOf(prefs.speakLanguage) }
     var translateTo by remember { mutableStateOf(prefs.translateTo) }
     var picking by remember { mutableStateOf<String?>(null) }
+    var translateEngine by remember { mutableStateOf(prefs.translateEngine) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // The fast translator's language packs download in the background once the pair is known.
+    fun prepareTranslation() {
+        if (prefs.translateEngine == "gemma") return
+        scope.launch { runCatching { FastTranslate.prepare(prefs.speakLanguage, prefs.translateTo) } }
+    }
     val statuses = remember { mutableStateMapOf<SpeechModel, String>() }
     val micAllowed = remember(refresh) {
         context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -321,10 +329,27 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
                 onPick = { code ->
                     if (which == "speak") { speak = code; prefs.speakLanguage = code } else { translateTo = code; prefs.translateTo = code }
                     picking = null
+                    prepareTranslation()
                 },
                 onDismiss = { picking = null },
             )
         }
+
+        GroupLabel(stringResource(R.string.voice_translate_engine))
+        val translateRows: List<RowFn> = listOf(
+            Triple("fast", R.string.voice_translate_fast, R.string.voice_translate_fast_note),
+            Triple("gemma", R.string.voice_translate_gemma, R.string.voice_translate_gemma_note),
+        ).map { (key, title, note) ->
+            val choose = { translateEngine = key; prefs.translateEngine = key; prepareTranslation() }
+            val r: RowFn = { shape ->
+                SettingsRow(
+                    shape, stringResource(title), subtitle = stringResource(note), onClick = choose,
+                    trailing = { RadioButton(selected = translateEngine == key, onClick = choose) },
+                )
+            }
+            r
+        }
+        Group(*translateRows.toTypedArray())
 
         GroupLabel(stringResource(R.string.voice_engine))
         val engineRows: List<RowFn> = SpeechChoice.entries.map { choice ->
@@ -468,6 +493,8 @@ private fun AboutScreen(back: () -> Unit) {
             "Hunspell" to "MPL-1.1 / GPL-2.0 / LGPL-2.1 · spell checking",
             "dict_uk (brown-uk)" to "MPL-1.1 / GPL / LGPL · Ukrainian dictionary",
             "LibreOffice dictionaries" to "each under its own licence · other languages",
+            "Google ML Kit Translation" to "ML Kit Terms · fast offline translation",
+            "FrequencyWords (Hermit Dave)" to "CC-BY-SA-4.0 · word frequencies",
             "Material Symbols" to "Apache-2.0 · icons",
             "Emoji metadata (Google Fonts)" to "Apache-2.0 · emoji order",
         )

@@ -326,6 +326,20 @@ private fun RowScope.FixBar(state: KeyboardState, listener: KeyboardListener) {
     ToolbarButton(R.drawable.ic_close, R.string.cancel) { listener.onToolbar(ToolbarAction.FIX_CLOSE) }
     Text(stringResource(R.string.fix_title), color = colors.onSurface, fontSize = 16.sp, modifier = Modifier.padding(start = 4.dp))
     Spacer(Modifier.weight(1f))
+    if (f != null && f.deepAvailable && f.result != null && !f.refining) {
+        Box(
+            Modifier
+                .padding(end = 6.dp)
+                .height(36.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.secondaryContainer)
+                .clickable { listener.onToolbar(ToolbarAction.FIX_DEEP) }
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(stringResource(R.string.fix_deep), fontSize = 14.sp, color = colors.onSecondaryContainer)
+        }
+    }
     if (f?.result != null && f.result != f.original) {
         Box(
             Modifier

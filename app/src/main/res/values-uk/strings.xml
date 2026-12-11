@@ -145,4 +145,10 @@
     <string name="voice_speak">Я говорю</string>
     <string name="voice_translate_to">Перекладати на (утримання мікрофона)</string>
     <string name="voice_whisper_note">Whisper: повільніше, Parakeet цієї мови не знає</string>
+    <string name="fix_deep">Глибше</string>
+    <string name="voice_translate_engine">Переклад</string>
+    <string name="voice_translate_fast">Швидкий · Google, офлайн</string>
+    <string name="voice_translate_fast_note">Близько 30 МБ на мову, миттєво, мало пам\'яті</string>
+    <string name="voice_translate_gemma">Точніший · Gemma</string>
+    <string name="voice_translate_gemma_note">Повільніше; поки працює, займає 3,7 ГБ пам\'яті</string>
 </resources>
