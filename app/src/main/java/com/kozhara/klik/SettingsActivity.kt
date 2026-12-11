@@ -321,13 +321,32 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
         Group(*engineRows.toTypedArray())
         GroupLabel(stringResource(R.string.voice_cleanup))
         val off = stringResource(R.string.voice_cleanup_off)
+        val gemma = SpeechModel.GEMMA_E4B
+        val gemmaStatus = statuses[gemma] ?: "…"
+        val gemmaMissing = gemmaStatus == "not downloaded" || gemmaStatus == "download failed"
         val cleanupRows: List<RowFn> = listOf("full" to "Gemma 4 E4B · offline", "off" to off)
             .map { (key, label) ->
+                val choose = {
+                    cleanup = key
+                    prefs.cleanup = key
+                    // Choosing Gemma starts its download if it isn't on the phone yet.
+                    if (key == "full" && gemmaMissing) files.download(gemma)
+                }
                 val r: RowFn = { shape ->
                     SettingsRow(
                         shape, label,
-                        onClick = { cleanup = key; prefs.cleanup = key },
-                        trailing = { RadioButton(selected = (if (cleanup == "fast") "full" else cleanup) == key, onClick = { cleanup = key; prefs.cleanup = key }) },
+                        subtitle = if (key == "full") "${gemma.sizeMb} MB · $gemmaStatus" else null,
+                        onClick = choose,
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (key == "full" && gemmaMissing) {
+                                    IconButton(onClick = { files.download(gemma) }) {
+                                        Icon(painterResource(R.drawable.ic_download), stringResource(R.string.voice_download), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
+                                    }
+                                }
+                                RadioButton(selected = (if (cleanup == "fast") "full" else cleanup) == key, onClick = choose)
+                            }
+                        },
                     )
                 }
                 r
