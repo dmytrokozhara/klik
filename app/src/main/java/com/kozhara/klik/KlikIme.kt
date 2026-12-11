@@ -157,7 +157,13 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         setLanguage(id)
     }
 
+    /** Switching language always lands on the letters, even from digits or symbols. */
     private fun setLanguage(id: String) {
+        if (state.layer != Layer.LETTERS) {
+            state.layer = Layer.LETTERS
+            state.shift = Shift.OFF
+            updateAutoShift()
+        }
         if (id !in languages || id == state.letters.id) return
         state.letters = Layouts.load(this, id)
         prefs.language = id
