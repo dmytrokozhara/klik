@@ -89,5 +89,6 @@ dependencies {
     implementation("androidx.savedstate:savedstate-ktx:1.2.1")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.google.mlkit:translate:17.0.3")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.google.ai.edge.litertlm:litertlm-android:latest.release")
 }

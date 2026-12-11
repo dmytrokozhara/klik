@@ -156,6 +156,8 @@ private fun MainScreen(
                     )
                 },
             )
+            // A new install: bring back the settings and clips from a copy.
+            BackupSection(restoreOnly = true)
         }
 
         Group(
@@ -227,20 +229,6 @@ private fun PreferencesScreen(back: () -> Unit) {
     var haptics by remember { mutableStateOf(prefs.haptics) }
     var autoCap by remember { mutableStateOf(prefs.autoCapitalize) }
     var openMain by remember { mutableStateOf(prefs.openWithMainLanguage) }
-    var backupNote by remember { mutableStateOf<String?>(null) }
-    val savedText = stringResource(R.string.backup_saved)
-    val restoredText = stringResource(R.string.backup_restored)
-    val failedText = stringResource(R.string.backup_failed)
-    val saveBackup = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) backupNote = runCatching { Backup.write(context, uri); savedText }.getOrElse { failedText.format(it.message ?: "") }
-    }
-    val openBackup = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) backupNote = runCatching { restoredText.format(Backup.read(context, uri)) }.getOrElse { failedText.format(it.message ?: "") }
-    }
     fun shotsAllowed() = context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
     var shots by remember { mutableStateOf(shotsAllowed()) }
     val askShots = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -289,23 +277,7 @@ private fun PreferencesScreen(back: () -> Unit) {
                 )
             },
         )
-        GroupLabel(stringResource(R.string.backup_title))
-        Group(
-            { shape ->
-                SettingsRow(
-                    shape, stringResource(R.string.backup_save), icon = R.drawable.ic_download,
-                    subtitle = stringResource(R.string.backup_save_summary),
-                    onClick = { saveBackup.launch("klik-backup.json") },
-                )
-            },
-            { shape ->
-                SettingsRow(
-                    shape, stringResource(R.string.backup_restore), icon = R.drawable.ic_open_in_new,
-                    subtitle = backupNote ?: stringResource(R.string.backup_restore_summary),
-                    onClick = { openBackup.launch(arrayOf("application/json", "application/octet-stream", "*/*")) },
-                )
-            },
-        )
+        BackupSection()
     }
 }
 
@@ -673,5 +645,149 @@ private fun LanguageDialog(current: String, onPick: (String) -> Unit, onDismiss:
                 }
             }
         },
+    )
+}
+
+/**
+ * Backup: an encrypted copy of settings and Pinned/Saved clips in a file the person picks
+ * (Google Drive works), refreshed weekly if they want, and restored from it with the password.
+ */
+@Composable
+private fun BackupSection(restoreOnly: Boolean = false) {
+    val context = LocalContext.current
+    val prefs = remember { Prefs(context) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var weekly by remember { mutableStateOf(prefs.backupUri != null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    // What the password dialog is for: "weekly", "once" (save a copy now) or "restore".
+    var asking by remember { mutableStateOf<String?>(null) }
+    var pendingPassword by remember { mutableStateOf("") }
+    var restoreUri by remember { mutableStateOf<Uri?>(null) }
+
+    val savedText = stringResource(R.string.backup_saved)
+    val restoredText = stringResource(R.string.backup_restored)
+    val failedText = stringResource(R.string.backup_failed)
+    val wrongText = stringResource(R.string.backup_wrong_password)
+    fun io(block: () -> String) {
+        busy = true
+        scope.launch {
+            note = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching(block).getOrElse { e ->
+                    if (e is Backup.WrongPassword) wrongText else failedText.format(e.message ?: e.javaClass.simpleName)
+                }
+            }
+            busy = false
+            weekly = prefs.backupUri != null
+        }
+    }
+
+    val createWeekly = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri -> if (uri != null) io { Backup.enableWeekly(context, uri, pendingPassword); savedText } }
+    val createOnce = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri -> if (uri != null) io { Backup.write(context, uri, pendingPassword); savedText } }
+    val open = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        restoreUri = uri
+        if (Backup.isEncrypted(context, uri)) asking = "restore"
+        else io { restoredText.format(Backup.read(context, uri, null)) }
+    }
+    val fileName = "klik-backup.klik"
+
+    asking?.let { purpose ->
+        PasswordDialog(
+            confirm = purpose != "restore",
+            onDone = { pw ->
+                asking = null
+                pendingPassword = pw
+                when (purpose) {
+                    "weekly" -> createWeekly.launch(fileName)
+                    "once" -> createOnce.launch(fileName)
+                    "restore" -> restoreUri?.let { u -> io { restoredText.format(Backup.read(context, u, pw)) } }
+                }
+            },
+            onDismiss = { asking = null },
+        )
+    }
+
+    val last = prefs.lastBackupAt.takeIf { it > 0 }?.let {
+        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it))
+    }
+    GroupLabel(stringResource(R.string.backup_title))
+    val rows = mutableListOf<RowFn>()
+    if (!restoreOnly) {
+        val weeklyRow: RowFn = { shape ->
+            SettingsRow(
+                shape, stringResource(R.string.backup_weekly),
+                subtitle = if (weekly) stringResource(R.string.backup_weekly_on, last ?: "—") else stringResource(R.string.backup_weekly_summary),
+                onClick = { if (weekly) { Backup.disableWeekly(context); weekly = false } else asking = "weekly" },
+                trailing = {
+                    Switch(checked = weekly, onCheckedChange = { on ->
+                        if (on) asking = "weekly" else { Backup.disableWeekly(context); weekly = false }
+                    })
+                },
+            )
+        }
+        val saveRow: RowFn = { shape ->
+            SettingsRow(
+                shape, stringResource(R.string.backup_save), icon = R.drawable.ic_download,
+                subtitle = stringResource(R.string.backup_save_summary),
+                onClick = {
+                    if (!busy) {
+                        if (weekly) io { if (Backup.writeWeeklyNow(context)) savedText else failedText.format("") } else asking = "once"
+                    }
+                },
+            )
+        }
+        rows.add(weeklyRow)
+        rows.add(saveRow)
+    }
+    val restoreRow: RowFn = { shape ->
+        SettingsRow(
+            shape, stringResource(R.string.backup_restore), icon = R.drawable.ic_open_in_new,
+            subtitle = if (busy) "…" else note ?: stringResource(R.string.backup_restore_summary),
+            onClick = { if (!busy) open.launch(arrayOf("*/*")) },
+        )
+    }
+    rows.add(restoreRow)
+    Group(*rows.toTypedArray())
+}
+
+/** Asks for the backup password (twice when setting it). */
+@Composable
+private fun PasswordDialog(confirm: Boolean, onDone: (String) -> Unit, onDismiss: () -> Unit) {
+    var a by remember { mutableStateOf("") }
+    var b by remember { mutableStateOf("") }
+    val ok = a.length >= 8 && (!confirm || a == b)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (confirm) R.string.backup_password_new else R.string.backup_password_enter)) },
+        text = {
+            Column {
+                if (confirm) {
+                    Text(stringResource(R.string.backup_password_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.material3.TextField(
+                    value = a, onValueChange = { a = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.backup_password)) },
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                )
+                if (confirm) {
+                    androidx.compose.material3.TextField(
+                        value = b, onValueChange = { b = it }, singleLine = true,
+                        label = { Text(stringResource(R.string.backup_password_again)) },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onDone(a) }, enabled = ok) { Text("OK") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

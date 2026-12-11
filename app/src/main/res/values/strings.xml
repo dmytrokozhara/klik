@@ -156,11 +156,20 @@
     <string name="settings_open_main">Open in the main language</string>
     <string name="settings_open_main_summary">Each time the keyboard appears it starts in %1$s (the language you speak, set under Voice input)</string>
     <string name="backup_title">Backup</string>
-    <string name="backup_save">Save a copy</string>
-    <string name="backup_save_summary">Settings, replacements, Pinned and Saved clips, to a file you choose (e.g. Google Drive). Keep it private: it holds your clips.</string>
+    <string name="backup_save">Save a copy now</string>
+    <string name="backup_save_summary">Settings, replacements, Pinned and Saved clips, encrypted with your password</string>
     <string name="backup_restore">Restore from a copy</string>
-    <string name="backup_restore_summary">Pick the backup file; clips are added to the ones here</string>
+    <string name="backup_restore_summary">Pick the copy (e.g. on Google Drive) and enter its password; clips are added to the ones here</string>
     <string name="backup_saved">Copy saved</string>
     <string name="backup_restored">Restored: %1$d clips added</string>
     <string name="backup_failed">Didn\'t work: %1$s</string>
+    <string name="backup_weekly">Weekly copy</string>
+    <string name="backup_weekly_summary">An encrypted copy in a file you choose (e.g. Google Drive), refreshed every week</string>
+    <string name="backup_weekly_on">On · last copy: %1$s</string>
+    <string name="backup_password_new">Password for the copy</string>
+    <string name="backup_password_enter">Password of the copy</string>
+    <string name="backup_password">Password (8+ characters)</string>
+    <string name="backup_password_again">Again</string>
+    <string name="backup_password_note">The copy is encrypted with it. It stays on this phone for the weekly copy; to restore, you type it. If it\'s forgotten, the copy can\'t be opened by anyone.</string>
+    <string name="backup_wrong_password">Wrong password</string>
 </resources>

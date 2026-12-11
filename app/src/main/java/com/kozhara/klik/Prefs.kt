@@ -59,6 +59,20 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("open_main_language", true)
         set(value) = sp.edit().putBoolean("open_main_language", value).apply()
 
+    /** The file the weekly backup goes to (a document Uri), or null if it's off. */
+    var backupUri: String?
+        get() = sp.getString("backup_uri", null)
+        set(value) = sp.edit().putString("backup_uri", value).apply()
+
+    /** The backup password, sealed by the Android Keystore (works on this phone only). */
+    var backupSecret: String?
+        get() = sp.getString("backup_secret", null)
+        set(value) = sp.edit().putString("backup_secret", value).apply()
+
+    var lastBackupAt: Long
+        get() = sp.getLong("last_backup_at", 0)
+        set(value) = sp.edit().putLong("last_backup_at", value).apply()
+
     /** "Heard → written" pairs for dictation, one per line, e.g. "Клод = Claude". */
     var replacements: String
         get() = sp.getString(KEY_REPLACEMENTS, DEFAULT_REPLACEMENTS).orEmpty()

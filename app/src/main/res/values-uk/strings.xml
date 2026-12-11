@@ -154,11 +154,20 @@
     <string name="settings_open_main">Відкривати з основною мовою</string>
     <string name="settings_open_main_summary">Щоразу клавіатура з\'являється з мовою %1$s (якою ви говорите, задається в «Голосовому введенні»)</string>
     <string name="backup_title">Резервна копія</string>
-    <string name="backup_save">Зберегти копію</string>
-    <string name="backup_save_summary">Налаштування, заміни, закріплене й збережене — у файл, який ви оберете (напр. Google Drive). Тримайте його в надійному місці: там ваші кліпи.</string>
+    <string name="backup_save">Зберегти копію зараз</string>
+    <string name="backup_save_summary">Налаштування, заміни, закріплене й збережене, зашифровані вашим паролем</string>
     <string name="backup_restore">Відновити з копії</string>
-    <string name="backup_restore_summary">Оберіть файл копії; кліпи додадуться до наявних</string>
+    <string name="backup_restore_summary">Оберіть копію (напр. на Google Drive) і введіть її пароль; кліпи додадуться до наявних</string>
     <string name="backup_saved">Копію збережено</string>
     <string name="backup_restored">Відновлено: додано кліпів — %1$d</string>
     <string name="backup_failed">Не вдалося: %1$s</string>
+    <string name="backup_weekly">Копія щотижня</string>
+    <string name="backup_weekly_summary">Зашифрована копія у файлі, який ви оберете (напр. Google Drive), оновлюється щотижня</string>
+    <string name="backup_weekly_on">Увімкнено · остання копія: %1$s</string>
+    <string name="backup_password_new">Пароль для копії</string>
+    <string name="backup_password_enter">Пароль копії</string>
+    <string name="backup_password">Пароль (від 8 символів)</string>
+    <string name="backup_password_again">Ще раз</string>
+    <string name="backup_password_note">Ним шифрується копія. Для щотижневої копії він зберігається на цьому телефоні; для відновлення його треба ввести. Забутий пароль — копію не відкрити нікому.</string>
+    <string name="backup_wrong_password">Неправильний пароль</string>
 </resources>
