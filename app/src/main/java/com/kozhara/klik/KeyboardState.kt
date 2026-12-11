@@ -28,6 +28,8 @@ data class FixState(
     val error: String? = null,
     /** What the dictionary and Gemma did, shown when nothing changed. */
     val details: String? = null,
+    /** The dictionary's result is shown; Gemma is still working on a better one. */
+    val refining: Boolean = false,
 )
 
 enum class ClipAction { PIN, UNPIN, SAVE, DELETE, RENAME, CANCEL, RENAME_DONE, RENAME_CANCEL }

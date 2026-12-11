@@ -222,6 +222,19 @@ private fun PreferencesScreen(back: () -> Unit) {
     val prefs = remember { Prefs(context) }
     var haptics by remember { mutableStateOf(prefs.haptics) }
     var autoCap by remember { mutableStateOf(prefs.autoCapitalize) }
+    fun shotsAllowed() = context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+    var shots by remember { mutableStateOf(shotsAllowed()) }
+    val askShots = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { shots = shotsAllowed() }
+    val toggleShots = {
+        if (shotsAllowed()) {
+            // Android doesn't let an app drop a permission itself: open its settings.
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
+            )
+        } else askShots.launch(Manifest.permission.READ_MEDIA_IMAGES)
+    }
     SettingsPage(stringResource(R.string.settings_preferences), back) {
         Group(
             { shape ->
@@ -237,6 +250,14 @@ private fun PreferencesScreen(back: () -> Unit) {
                     subtitle = stringResource(R.string.settings_autocap_summary),
                     onClick = { autoCap = !autoCap; prefs.autoCapitalize = autoCap },
                     trailing = { Switch(checked = autoCap, onCheckedChange = { autoCap = it; prefs.autoCapitalize = it }) },
+                )
+            },
+            { shape ->
+                SettingsRow(
+                    shape, stringResource(R.string.settings_screenshots),
+                    subtitle = stringResource(R.string.settings_screenshots_summary),
+                    onClick = toggleShots,
+                    trailing = { Switch(checked = shots, onCheckedChange = { toggleShots() }) },
                 )
             },
         )

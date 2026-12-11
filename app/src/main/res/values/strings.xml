@@ -134,4 +134,7 @@
     <string name="fix_dict_none">no unknown words</string>
     <string name="fix_gemma_none">Gemma isn\'t downloaded: only certain slips are fixed</string>
     <string name="fix_gemma_rejected">Gemma\'s answer was set aside:</string>
+    <string name="fix_refining">Gemma is checking the meaning…</string>
+    <string name="settings_screenshots">Screenshots in the clipboard</string>
+    <string name="settings_screenshots_summary">New screenshots appear in the clipboard history and as the \"just copied\" chip. Needs access to photos.</string>
 </resources>

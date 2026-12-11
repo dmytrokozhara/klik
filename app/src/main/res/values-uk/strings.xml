@@ -132,4 +132,7 @@
     <string name="fix_dict_none">невідомих слів немає</string>
     <string name="fix_gemma_none">Gemma не завантажена: виправляються лише очевидні помилки</string>
     <string name="fix_gemma_rejected">Відповідь Gemma відкинуто:</string>
+    <string name="fix_refining">Gemma перевіряє за змістом…</string>
+    <string name="settings_screenshots">Скріншоти в буфері</string>
+    <string name="settings_screenshots_summary">Нові скріншоти з\'являються в історії буфера і як «щойно скопійоване». Потрібен доступ до фото.</string>
 </resources>

@@ -552,11 +552,11 @@ fun FixPanel(state: KeyboardState, modifier: Modifier) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 Text(stringResource(R.string.fix_working), color = colors.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
             }
-            f.result == f.original -> FixMessage(stringResource(R.string.fix_no_changes) + (f.details?.let { "\n\n$it" } ?: ""))
+            f.result == f.original && !f.refining -> FixMessage(stringResource(R.string.fix_no_changes) + (f.details?.let { "\n\n$it" } ?: ""))
             else -> {
-                val text = remember(f) {
+                val text = remember(f.original, f.result) {
                     androidx.compose.ui.text.buildAnnotatedString {
-                        for (p in Diff.of(f.original, f.result)) {
+                        for (p in Diff.of(f.original, f.result!!)) {
                             when (p.kind) {
                                 Diff.Kind.SAME -> append(p.text)
                                 Diff.Kind.ADDED -> {
@@ -578,13 +578,21 @@ fun FixPanel(state: KeyboardState, modifier: Modifier) {
                         }
                     }
                 }
-                Text(
-                    text,
-                    color = colors.onSurface,
-                    fontSize = 16.sp,
-                    lineHeight = 24.sp,
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
-                )
+                Column(Modifier.fillMaxSize()) {
+                    Text(
+                        text,
+                        color = colors.onSurface,
+                        fontSize = 16.sp,
+                        lineHeight = 24.sp,
+                        modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp),
+                    )
+                    if (f.refining) {
+                        Row(Modifier.padding(start = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                            Text(stringResource(R.string.fix_refining), color = colors.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
             }
         }
     }

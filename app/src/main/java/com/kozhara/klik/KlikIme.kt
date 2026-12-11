@@ -78,6 +78,16 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         clipboard = getSystemService(ClipboardManager::class.java)
         clipboard.addPrimaryClipChangedListener(clipListener)
         dictation = Dictation(this, lifecycleScope, prefs, state.dictation) { currentInputConnection }
+        screenshots = Screenshots(this) { shot ->
+            if (clips.hasSource(shot.source) != null) return@Screenshots
+            lifecycleScope.launch {
+                val copied = withContext(Dispatchers.IO) { clips.copyImage(shot.uri, shot.mime) } ?: return@launch
+                if (clips.hasSource(shot.source) == null) markFresh(clips.addImage(copied.first, copied.second, shot.source).id)
+            }
+        }
+        screenshots.start()
+        // The dictionary for the ✦ fix loads in the background too.
+        lifecycleScope.launch { runCatching { Spell.get(this@KlikIme) } }
         // Load the speech model in the background, so the first dictation starts writing at once.
         lifecycleScope.launch {
             delay(1500)
@@ -143,6 +153,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         state.selectedClip = null
         state.editingClip = null
         if (System.currentTimeMillis() - freshAt > FRESH_MS) state.freshClip = null
+        screenshots.scan()
         updateAutoShift()
     }
 
@@ -186,6 +197,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     override fun onDestroy() {
         dictation.release()
         clipboard.removePrimaryClipChangedListener(clipListener)
+        screenshots.stop()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
         super.onDestroy()
@@ -297,6 +309,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
     // ---------------- ✦ fix ----------------
 
     private var fixJob: kotlinx.coroutines.Job? = null
+    private lateinit var screenshots: Screenshots
 
     /** Fixes the selection, or the whole field if nothing is selected, and shows the changes. */
     private fun startFix() {
@@ -320,30 +333,44 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         fixJob?.cancel()
         fixJob = lifecycleScope.launch {
             val f = state.fix ?: return@launch
-            state.fix = try {
-                // Dictionary first (always there, offline); Gemma picks in context if downloaded.
+            try {
+                // Stage 1, a moment: the dictionary's best guess for every unknown word.
                 val spell = Spell.get(this@KlikIme)
-                val gemma = dictation.textModel()
+                val quick = TextAi.quickFix(spell, text)
+                val gemmaReady = dictation.hasTextModel()
+                state.fix = f.copy(result = quick.text, refining = gemmaReady, details = foundText(quick.found, null))
+                if (!gemmaReady) return@launch
+                // Stage 2, a few seconds: Gemma picks by meaning and fixes what a dictionary can't see.
+                val gemma = dictation.textModel() ?: run { state.fix = state.fix?.copy(refining = false); return@launch }
                 val r = TextAi.fix(gemma, spell, text)
-                val found = r.found.distinctBy { it.word }.joinToString("; ") { m ->
-                    m.word + " → " + (m.candidates.take(3).joinToString(", ") { it.first }.ifEmpty { "?" })
-                }
-                val details = listOfNotNull(
-                    getString(R.string.fix_dict, found.ifEmpty { getString(R.string.fix_dict_none) }),
-                    when {
-                        r.gemma == "none" -> getString(R.string.fix_gemma_none)
-                        r.gemma == "used" -> null
-                        r.gemma.startsWith("too_much") -> getString(R.string.fix_gemma_rejected) + "\n" + r.gemma.removePrefix("too_much:")
-                        else -> getString(R.string.fix_gemma_rejected)
-                    },
-                ).joinToString("\n")
-                f.copy(result = r.text, details = details)
+                state.fix = state.fix?.copy(
+                    result = if (r.gemma == "used") r.text else quick.text,
+                    refining = false,
+                    details = foundText(r.found, r.gemma),
+                )
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                f.copy(error = getString(R.string.dict_failed, e.message ?: e.javaClass.simpleName))
+                val now = state.fix ?: f
+                state.fix = if (now.result != null) now.copy(refining = false)
+                else now.copy(error = getString(R.string.dict_failed, e.message ?: e.javaClass.simpleName))
             }
         }
+    }
+
+    private fun foundText(found: List<Misspelling>, gemma: String?): String {
+        val list = found.distinctBy { it.word }.joinToString("; ") { m ->
+            m.word + " → " + (m.candidates.take(3).joinToString(", ") { it.first }.ifEmpty { "?" })
+        }
+        return listOfNotNull(
+            getString(R.string.fix_dict, list.ifEmpty { getString(R.string.fix_dict_none) }),
+            when {
+                gemma == null || gemma == "used" -> null
+                gemma == "none" -> getString(R.string.fix_gemma_none)
+                gemma.startsWith("too_much") -> getString(R.string.fix_gemma_rejected) + "\n" + gemma.removePrefix("too_much:")
+                else -> getString(R.string.fix_gemma_rejected)
+            },
+        ).joinToString("\n")
     }
 
     private fun acceptFix() {

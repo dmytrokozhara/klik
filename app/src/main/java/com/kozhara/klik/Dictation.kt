@@ -452,6 +452,8 @@ class Dictation(
         return order.firstOrNull { files.isReady(it) }
     }
 
+    fun hasTextModel(): Boolean = textModelChoice() != null
+
     /** The Gemma used for clean-up, translation and the ✦ fix button; null if none is downloaded. */
     suspend fun textModel(): GemmaEngine? {
         val m = textModelChoice() ?: return null

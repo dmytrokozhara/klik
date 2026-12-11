@@ -39,6 +39,17 @@ object TextAi {
      * can't see (real words used wrongly, word forms, punctuation). Without Gemma, only the
      * near-certain slips (one neighbouring key, swapped or doubled letter) are fixed.
      */
+    /** Instant first pass: every unknown word gets the dictionary's best guess. */
+    fun quickFix(spell: Spell, text: String): FixResult {
+        val miss = spell.misspellings(text)
+        val sb = StringBuilder(text)
+        for (m in miss.sortedByDescending { it.start }) {
+            val best = m.candidates.firstOrNull() ?: continue
+            if (best.second <= 1.0) sb.replace(m.start, m.end, best.first)
+        }
+        return FixResult(sb.toString(), miss, "none")
+    }
+
     /** What the fix produced, and what happened on the way (shown when nothing changed). */
     class FixResult(val text: String, val found: List<Misspelling>, val gemma: String)
 
