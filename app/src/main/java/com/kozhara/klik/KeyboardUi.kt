@@ -9,6 +9,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -178,7 +179,8 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
                 // Left (hardest to reach): the occasional "paste what you just copied", else settings.
                 val fresh = store.find(state.freshClip)
                 if (fresh != null && state.panel == Panel.KEYS) {
-                    Box(Modifier.padding(start = 4.dp)) { FreshChip(fresh, store) { listener.onFreshTap() } }
+                    // Capped so a long copied text never pushes the buttons off the toolbar.
+                    Box(Modifier.padding(start = 4.dp).widthIn(max = 170.dp)) { FreshChip(fresh, store) { listener.onFreshTap() } }
                 } else {
                     ToolbarButton(R.drawable.ic_settings, R.string.toolbar_settings) { listener.onToolbar(ToolbarAction.SETTINGS) }
                 }
