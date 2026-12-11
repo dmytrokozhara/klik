@@ -247,7 +247,21 @@ class GemmaEngine private constructor(
     override fun close() = engine.close()
 
     companion object {
-        /**
+        /** Tries the GPU first, then the CPU, and remembers which one worked. */
+        suspend fun load(path: String): GemmaEngine = withContext(Dispatchers.Default) {
+            val gpu = runCatching {
+                Engine(EngineConfig(modelPath = path, backend = Backend.GPU())).also { it.initialize() }
+            }
+            gpu.getOrNull()?.let { return@withContext GemmaEngine(it, "GPU", null) }
+            val why = gpu.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
+            android.util.Log.w("Klik", "Gemma: GPU backend failed, using CPU: $why")
+            val cpu = Engine(EngineConfig(modelPath = path, backend = Backend.CPU())).also { it.initialize() }
+            GemmaEngine(cpu, "CPU", why)
+        }
+    }
+}
+
+/**
  * NVIDIA Parakeet TDT 0.6B v3 through sherpa-onnx, fully offline on the CPU. 25 European
  * languages including Ukrainian (it detects the language itself), with punctuation and capitals.
  */
