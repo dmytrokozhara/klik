@@ -261,6 +261,47 @@ class GemmaEngine private constructor(
     }
 }
 
+object WhisperNative {
+    init {
+        System.loadLibrary("klikwhisper")
+    }
+
+    external fun init(modelPath: String, useGpu: Boolean): Long
+    external fun transcribe(handle: Long, samples: FloatArray, language: String, threads: Int, audioCtx: Int): ByteArray
+    external fun free(handle: Long)
+}
+
+/**
+ * OpenAI Whisper through whisper.cpp on the CPU, for the languages Parakeet doesn't know
+ * (99 in all). Slower than Parakeet: about real time.
+ */
+class WhisperEngine private constructor(private val handle: Long, private val language: String) : SpeechEngine {
+    private val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(4, 8)
+
+    override suspend fun transcribe(pcm: ShortArray): String = withContext(Dispatchers.Default) {
+        Transcript.clean(String(WhisperNative.transcribe(handle, Audio.toFloat(pcm), language, threads, audioCtx(pcm.size)), Charsets.UTF_8))
+    }
+
+    override fun close() = WhisperNative.free(handle)
+
+    companion object {
+        /**
+         * Whisper always "listens" to a 30 s window, so 8 s of speech costs as much as 30.
+         * Limiting the window to the speech (plus a margin) makes short pieces several times faster.
+         */
+        fun audioCtx(samples: Int): Int {
+            val steps = samples / (SAMPLE_RATE / 50) + 128
+            return if (steps >= 1300) 0 else ((steps + 63) / 64) * 64
+        }
+
+        suspend fun load(path: String, language: String): WhisperEngine = withContext(Dispatchers.Default) {
+            val h = WhisperNative.init(path, false)
+            check(h != 0L) { "Whisper model failed to load" }
+            WhisperEngine(h, language)
+        }
+    }
+}
+
 /**
  * NVIDIA Parakeet TDT 0.6B v3 through sherpa-onnx, fully offline on the CPU. 25 European
  * languages including Ukrainian (it detects the language itself), with punctuation and capitals.
@@ -304,7 +345,7 @@ class ParakeetEngine private constructor(private val recognizer: com.k2fsa.sherp
 }
 
 /** Google Gemini in the cloud, with the user's own API key. Needs internet. */
-class GeminiCloudEngine(private val apiKey: String, private val model: String) : SpeechEngine {
+class GeminiCloudEngine(private val apiKey: String, private val model: String, private val language: String = "Ukrainian") : SpeechEngine {
     override suspend fun transcribe(pcm: ShortArray): String = withContext(Dispatchers.IO) {
         val body = JSONObject().put(
             "contents", JSONArray().put(
@@ -320,7 +361,7 @@ class GeminiCloudEngine(private val apiKey: String, private val model: String) :
                         .put(
                             JSONObject().put(
                                 "text",
-                                "Transcribe this Ukrainian speech exactly as spoken, in Ukrainian. Output only the transcription."
+                                "Transcribe this $language speech exactly as spoken, in $language. Output only the transcription."
                             )
                         )
                 )
@@ -356,8 +397,12 @@ class GeminiCloudEngine(private val apiKey: String, private val model: String) :
 /** One file of a model: where it comes from and its name on the phone. */
 class ModelPart(val url: String, val file: String)
 
-/** The on-device models: Parakeet for speech, Gemma for text. */
+/** The on-device models: Parakeet (or Whisper, for other languages) for speech, Gemma for text. */
 enum class SpeechModel(val title: String, val sizeMb: Int, val parts: List<ModelPart>) {
+    WHISPER_TURBO(
+        "Whisper large-v3-turbo", 547,
+        listOf(ModelPart("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin", "ggml-large-v3-turbo-q5_0.bin")),
+    ),
     PARAKEET(
         "Parakeet TDT 0.6B v3", 670,
         listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt").map {
@@ -384,8 +429,7 @@ class ModelFiles(val context: Context) {
     companion object {
         private val OBSOLETE = listOf(
             "gemma-4-E4B-it-gpu.litertlm",
-            // Replaced by Parakeet (speech) and Gemma E4B (text).
-            "ggml-large-v3-turbo-q5_0.bin",
+            // Replaced by Gemma E4B (text).
             "gemma-4-E2B-it.litertlm",
         )
     }

@@ -141,4 +141,8 @@
     <string name="ai_gemma_summary">Переклад (утримання мікрофона), кнопка ✦ і причісування після диктування, якщо увімкнене. Працює на телефоні.</string>
     <string name="ai_delete">Видалити</string>
     <string name="about_credits">Зроблено з</string>
+    <string name="voice_languages">Мови</string>
+    <string name="voice_speak">Я говорю</string>
+    <string name="voice_translate_to">Перекладати на (утримання мікрофона)</string>
+    <string name="voice_whisper_note">Whisper: повільніше, Parakeet цієї мови не знає</string>
 </resources>

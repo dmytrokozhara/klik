@@ -21,7 +21,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Which recogniser dictation uses: Parakeet on the phone, or Gemini in the cloud. */
+/**
+ * Where dictation is recognised: on the phone (Parakeet for its 25 languages, Whisper for the
+ * rest; see [Dictation.speechModel]) or in Gemini's cloud.
+ */
 enum class SpeechChoice(val key: String, val model: SpeechModel?) {
     PARAKEET("parakeet", SpeechModel.PARAKEET),
     GEMINI("gemini", null);
@@ -36,7 +39,7 @@ enum class DictationPhase { IDLE, RECORDING, PROCESSING }
 
 /**
  * START = finger down on the mic (recording starts at once); RELEASE = it was a tap;
- * TRANSLATE = the mic was held, switch this dictation to UA → EN.
+ * TRANSLATE = the mic was held, switch this dictation to translation (spoken → chosen language).
  */
 enum class DictationAction { START, RELEASE, TRANSLATE, FINISH, CANCEL, UNDO }
 
@@ -47,6 +50,9 @@ data class DictationUndo(val label: Int, val shown: String, val inserted: String
 class DictationState {
     var phase by mutableStateOf(DictationPhase.IDLE)
     var translate by mutableStateOf(false)
+    /** Short names of the spoken and target languages, e.g. "UA" and "EN". */
+    var fromBadge by mutableStateOf("")
+    var toBadge by mutableStateOf("")
     var seconds by mutableStateOf(0.0)
     var levels by mutableStateOf(List(16) { 0f })
     var preview by mutableStateOf("")
@@ -70,7 +76,7 @@ enum class DictationProblem { MIC_PERMISSION, MODEL_MISSING, CLOUD_KEY_MISSING }
  * Recording starts the moment the mic is touched; Parakeet loads in parallel (it is usually
  * loaded already). Twice a second the current stretch of speech is recognised again and shown
  * in the field as an underlined draft; after ~6–12 s it is cut at a pause, recognised once more
- * in full and committed. In translate mode Gemma turns the Ukrainian into English at the end;
+ * in full and committed. In translate mode Gemma translates into the chosen language at the end;
  * a tidy-up by Gemma is optional (Parakeet punctuates by itself). A strip offers to undo either.
  */
 class Dictation(
@@ -99,8 +105,7 @@ class Dictation(
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             return DictationProblem.MIC_PERMISSION
         }
-        val choice = SpeechChoice.of(prefs.speechEngine)
-        val model = choice.model
+        val model = speechModel(prefs)
         if (model != null && !files.isReady(model)) return DictationProblem.MODEL_MISSING
         if (model == null && prefs.geminiKey.isBlank()) return DictationProblem.CLOUD_KEY_MISSING
         return null
@@ -133,10 +138,12 @@ class Dictation(
         }
     }
 
-    /** The mic was held: this dictation becomes Ukrainian → English. Nothing has been typed yet. */
+    /** The mic was held: this dictation becomes a translation. Nothing has been typed yet. */
     fun switchToTranslate() {
         if (ui.phase != DictationPhase.RECORDING || ui.translate) return
         input()?.setComposingText("", 1)
+        ui.fromBadge = (Languages.of(prefs.speakLanguage) ?: Languages.default()).badge
+        ui.toBadge = (Languages.of(prefs.translateTo) ?: Languages.of("en")!!).badge
         ui.translate = true
     }
 
@@ -186,9 +193,13 @@ class Dictation(
     private var draft = ""
 
     private suspend fun runSession(signal: CompletableDeferred<Unit>) = coroutineScope {
-        val choice = SpeechChoice.of(prefs.speechEngine)
         val loading = async { loadEngine() }
-        val interimEvery = if (choice.model == null) 1500L else INTERIM_EVERY_MS
+        // Parakeet redoes a few seconds in ~0.1 s; Whisper and the cloud need longer.
+        val interimEvery = when (speechModel(prefs)) {
+            SpeechModel.PARAKEET -> INTERIM_EVERY_MS
+            SpeechModel.WHISPER_TURBO -> 1200L
+            else -> 1500L
+        }
         val pieces = mutableListOf<Piece>()
         var segStart = 0
         var lastInterim = 0L
@@ -316,7 +327,11 @@ class Dictation(
         }
         ui.status = context.getString(R.string.dict_translating)
         val english = try {
-            textModel()?.let { TextAi.translateToEnglish(it, finals).trim() }.orEmpty()
+            textModel()?.let {
+                val from = Languages.of(prefs.speakLanguage) ?: Languages.default()
+                val to = Languages.of(prefs.translateTo) ?: Languages.of("en")!!
+                TextAi.translate(it, finals, from.english, to.english).trim()
+            }.orEmpty()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -364,19 +379,37 @@ class Dictation(
 
     /** Loads (or reuses) the chosen recogniser; a different one loaded earlier is closed. */
     private suspend fun loadEngine(): SpeechEngine = loadLock.withLock {
-        val choice = SpeechChoice.of(prefs.speechEngine)
-        val key = if (choice.model == null) "gemini|" + prefs.geminiModel + "|" + prefs.geminiKey.hashCode() else choice.key
+        val model = speechModel(prefs)
+        val lang = Languages.of(prefs.speakLanguage) ?: Languages.default()
+        val key = when (model) {
+            null -> "gemini|" + prefs.geminiModel + "|" + prefs.geminiKey.hashCode() + "|" + lang.code
+            SpeechModel.WHISPER_TURBO -> "whisper|" + lang.code
+            else -> model.name
+        }
         engine?.takeIf { engineKey == key }?.let { return@withLock it }
         engine?.let { old -> withContext(Dispatchers.Default) { old.close() } }
         engine = null
-        val e = if (choice.model == null) GeminiCloudEngine(prefs.geminiKey.trim(), prefs.geminiModel.trim())
-        else ParakeetEngine.load(files)
+        val e = when (model) {
+            null -> GeminiCloudEngine(prefs.geminiKey.trim(), prefs.geminiModel.trim(), lang.english)
+            SpeechModel.WHISPER_TURBO -> WhisperEngine.load(files.file(model).path, lang.code)
+            else -> ParakeetEngine.load(files)
+        }
         engine = e
         engineKey = key
         e
     }
 
     companion object {
+        /**
+         * The model that will hear the person: Parakeet for its 25 languages, Whisper for the
+         * others; null = Gemini in the cloud.
+         */
+        fun speechModel(prefs: Prefs): SpeechModel? {
+            if (SpeechChoice.of(prefs.speechEngine).model == null) return null
+            val lang = Languages.of(prefs.speakLanguage) ?: Languages.default()
+            return if (lang.parakeet) SpeechModel.PARAKEET else SpeechModel.WHISPER_TURBO
+        }
+
         /** A stretch longer than this is cut at a pause and committed. */
         private const val FINAL_AFTER_SEC = 12.0
 

@@ -11,7 +11,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledTonalButton
@@ -271,6 +276,9 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
     var cleanup by remember { mutableStateOf(prefs.cleanup) }
     var geminiKey by remember { mutableStateOf(prefs.geminiKey) }
     var geminiModel by remember { mutableStateOf(prefs.geminiModel) }
+    var speak by remember { mutableStateOf(prefs.speakLanguage) }
+    var translateTo by remember { mutableStateOf(prefs.translateTo) }
+    var picking by remember { mutableStateOf<String?>(null) }
     val statuses = remember { mutableStateMapOf<SpeechModel, String>() }
     val micAllowed = remember(refresh) {
         context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -292,10 +300,38 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
             })
         }
 
+        GroupLabel(stringResource(R.string.voice_languages))
+        val speakLang = Languages.of(speak) ?: Languages.default()
+        val toLang = Languages.of(translateTo) ?: Languages.of("en")!!
+        Group(
+            { shape ->
+                SettingsRow(
+                    shape, stringResource(R.string.voice_speak),
+                    subtitle = speakLang.native + if (speakLang.parakeet) "" else " · " + stringResource(R.string.voice_whisper_note),
+                    onClick = { picking = "speak" },
+                )
+            },
+            { shape ->
+                SettingsRow(shape, stringResource(R.string.voice_translate_to), subtitle = toLang.native, onClick = { picking = "to" })
+            },
+        )
+        picking?.let { which ->
+            LanguageDialog(
+                current = if (which == "speak") speak else translateTo,
+                onPick = { code ->
+                    if (which == "speak") { speak = code; prefs.speakLanguage = code } else { translateTo = code; prefs.translateTo = code }
+                    picking = null
+                },
+                onDismiss = { picking = null },
+            )
+        }
+
         GroupLabel(stringResource(R.string.voice_engine))
         val engineRows: List<RowFn> = SpeechChoice.entries.map { choice ->
             val r: RowFn = { shape ->
-                val models = listOfNotNull(choice.model)
+                // On the phone: Parakeet for its 25 languages, Whisper for the rest.
+                val onDevice = if (speakLang.parakeet) SpeechModel.PARAKEET else SpeechModel.WHISPER_TURBO
+                val models = if (choice.model == null) emptyList() else listOf(onDevice)
                 val missing = models.firstOrNull { statuses[it] == "not downloaded" || statuses[it] == "download failed" }
                 val status = if (models.isEmpty()) {
                     if (geminiKey.isBlank()) keyMissing else keySaved
@@ -305,7 +341,7 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
                     size + (states.singleOrNull() ?: models.joinToString(", ") { it.title + ": " + (statuses[it] ?: "…") })
                 }
                 SettingsRow(
-                    shape, speechLabel(choice),
+                    shape, if (choice.model == null) speechLabel(choice) else onDevice.title + " · offline",
                     subtitle = status,
                     onClick = { engine = choice.key; prefs.speechEngine = choice.key },
                     trailing = {
@@ -533,6 +569,40 @@ private fun AiScreen() {
                     }
                 },
             )
+        },
+    )
+}
+
+/** A list of languages to choose one from. */
+@Composable
+private fun LanguageDialog(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn {
+                items(Languages.all.size) { i ->
+                    val lang = Languages.all[i]
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onPick(lang.code) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = lang.code == current, onClick = { onPick(lang.code) })
+                        Column(Modifier.padding(start = 4.dp)) {
+                            Text(lang.native, style = MaterialTheme.typography.bodyLarge)
+                            if (lang.native != lang.english) {
+                                Text(lang.english, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
         },
     )
 }

@@ -153,7 +153,7 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
         }
     }
     val d = state.dictation
-    // Live Ukrainian while translating, or the "put it back" offer after dictation.
+    // Live speech while translating, or the "put it back" offer after dictation.
     DictationStrip(d, listener)
     Row(
         Modifier
@@ -210,7 +210,7 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
 
 /**
  * Tap: dictation in the language you speak. Hold ~0.5 s: a double tick, and the same dictation
- * becomes Ukrainian → English. Recording starts the moment the finger touches the button.
+ * becomes a translation. Recording starts the moment the finger touches the button.
  */
 @Composable
 private fun MicButton(listener: KeyboardListener) {
@@ -254,7 +254,7 @@ private fun MicButton(listener: KeyboardListener) {
     }
 }
 
-/** While dictating: cancel, the UA → EN mark, time, a live sound wave, and Done / Translate. */
+/** While dictating: cancel, the language pair when translating, time, a live sound wave, and Done / Translate. */
 @Composable
 private fun RowScope.DictationBar(d: DictationState, listener: KeyboardListener) {
     val colors = MaterialTheme.colorScheme
@@ -266,7 +266,7 @@ private fun RowScope.DictationBar(d: DictationState, listener: KeyboardListener)
                 .clip(RoundedCornerShape(10.dp))
                 .background(colors.tertiaryContainer)
                 .padding(horizontal = 8.dp, vertical = 2.dp),
-        ) { Text("UA → EN", fontSize = 12.sp, color = colors.onTertiaryContainer) }
+        ) { Text("${d.fromBadge} → ${d.toBadge}", fontSize = 12.sp, color = colors.onTertiaryContainer) }
         Spacer(Modifier.width(6.dp))
     }
     val s = d.seconds.toInt()
@@ -342,7 +342,7 @@ private fun RowScope.FixBar(state: KeyboardState, listener: KeyboardListener) {
     }
 }
 
-/** Above the toolbar: live Ukrainian while translating, then "↩ original / as spoken" for a while. */
+/** Above the toolbar: live speech while translating, then "↩ original / as spoken" for a while. */
 @Composable
 private fun DictationStrip(d: DictationState, listener: KeyboardListener) {
     val undo = d.undo
@@ -353,7 +353,7 @@ private fun DictationStrip(d: DictationState, listener: KeyboardListener) {
         }
     }
     val text = when {
-        d.translate && d.phase != DictationPhase.IDLE -> "UA: " + d.preview.ifEmpty { "…" }
+        d.translate && d.phase != DictationPhase.IDLE -> d.fromBadge + ": " + d.preview.ifEmpty { "…" }
         undo != null -> undo.shown
         else -> return
     }

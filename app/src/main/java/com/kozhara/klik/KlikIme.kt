@@ -87,7 +87,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         }
         screenshots.start()
         // The dictionary for the ✦ fix loads in the background too.
-        lifecycleScope.launch { runCatching { Spell.get(this@KlikIme) } }
+        lifecycleScope.launch { runCatching { Spell.get(this@KlikIme, spellLanguages()) } }
         // Load the speech model in the background, so the first dictation starts writing at once.
         lifecycleScope.launch {
             delay(1500)
@@ -335,7 +335,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             val f = state.fix ?: return@launch
             try {
                 // Stage 1, a moment: the dictionary's best guess for every unknown word.
-                val spell = Spell.get(this@KlikIme)
+                val spell = Spell.get(this@KlikIme, spellLanguages())
                 val quick = TextAi.quickFix(spell, text)
                 val gemmaReady = dictation.hasTextModel()
                 state.fix = f.copy(result = quick.text, refining = gemmaReady, details = foundText(quick.found, null))
@@ -357,6 +357,10 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             }
         }
     }
+
+    /** Dictionaries for ✦: the spoken language, the keyboard's languages and English. */
+    private fun spellLanguages(): List<String> =
+        (listOf(prefs.speakLanguage) + languages + "en").distinct()
 
     private fun foundText(found: List<Misspelling>, gemma: String?): String {
         val list = found.distinctBy { it.word }.joinToString("; ") { m ->

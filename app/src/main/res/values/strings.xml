@@ -143,4 +143,8 @@
     <string name="ai_gemma_summary">Translation (hold the mic), the ✦ fix and the optional tidy-up after dictation. Runs on the phone.</string>
     <string name="ai_delete">Delete</string>
     <string name="about_credits">Built with</string>
+    <string name="voice_languages">Languages</string>
+    <string name="voice_speak">I speak</string>
+    <string name="voice_translate_to">Translate into (hold the mic)</string>
+    <string name="voice_whisper_note">Whisper: slower, Parakeet doesn\'t know this language</string>
 </resources>

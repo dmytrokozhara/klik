@@ -61,14 +61,23 @@ struct Keyboard {
     }
 };
 
-const Keyboard &uaKeyboard() {
-    static Keyboard k({U"йцукенгшщзхї", U"фівапролджє'", U"ячсмитьбюґ"});
-    return k;
-}
-
-const Keyboard &enKeyboard() {
-    static Keyboard k({U"qwertyuiop", U"asdfghjkl", U"zxcvbnm"});
-    return k;
+// Keyboards by their rows ("йцукен…\nфіва…"), built once.
+const Keyboard &keyboardFor(const std::string &rows8) {
+    static std::map<std::string, std::unique_ptr<Keyboard>> cache;
+    auto it = cache.find(rows8);
+    if (it != cache.end()) return *it->second;
+    std::vector<U32> rows;
+    size_t start = 0;
+    while (start <= rows8.size()) {
+        size_t nl = rows8.find('\n', start);
+        if (nl == std::string::npos) nl = rows8.size();
+        if (nl > start) rows.push_back(fromUtf8(rows8.substr(start, nl - start)));
+        start = nl + 1;
+    }
+    auto k = std::make_unique<Keyboard>(rows);
+    auto &ref = *k;
+    cache[rows8] = std::move(k);
+    return ref;
 }
 
 char32_t lower(char32_t c) {
@@ -109,12 +118,6 @@ void edits(const Keyboard &k, const U32 &w, double base, std::map<U32, double> &
             }
 }
 
-struct Checker {
-    std::unique_ptr<Hunspell> ua, enGb, enUs;
-};
-
-bool spellIn(Hunspell *h, const std::string &w) { return h && h->spell(w); }
-
 std::string jstr(JNIEnv *env, jstring s) {
     const char *c = env->GetStringUTFChars(s, nullptr);
     std::string out(c);
@@ -130,36 +133,25 @@ jbyteArray toBytes(JNIEnv *env, const std::string &s) {
 
 }  // namespace
 
+// One Hunspell dictionary per handle; Kotlin decides which languages to load.
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_kozhara_klik_SpellNative_init(JNIEnv *env, jobject, jstring ukAff, jstring ukDic,
-                                       jstring gbAff, jstring gbDic, jstring usAff, jstring usDic) {
-    auto *c = new Checker();
-    c->ua = std::make_unique<Hunspell>(jstr(env, ukAff).c_str(), jstr(env, ukDic).c_str());
-    c->enGb = std::make_unique<Hunspell>(jstr(env, gbAff).c_str(), jstr(env, gbDic).c_str());
-    c->enUs = std::make_unique<Hunspell>(jstr(env, usAff).c_str(), jstr(env, usDic).c_str());
-    return reinterpret_cast<jlong>(c);
+Java_com_kozhara_klik_SpellNative_open(JNIEnv *env, jobject, jstring aff, jstring dic) {
+    return reinterpret_cast<jlong>(new Hunspell(jstr(env, aff).c_str(), jstr(env, dic).c_str()));
 }
 
-// True if the word is in the dictionary of its script (Cyrillic → Ukrainian, Latin → English).
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_kozhara_klik_SpellNative_check(JNIEnv *env, jobject, jlong handle, jstring word, jboolean ua) {
-    auto *c = reinterpret_cast<Checker *>(handle);
-    std::string w = jstr(env, word);
-    if (ua) return spellIn(c->ua.get(), w);
-    return spellIn(c->enGb.get(), w) || spellIn(c->enUs.get(), w);
+Java_com_kozhara_klik_SpellNative_check(JNIEnv *env, jobject, jlong handle, jstring word) {
+    return reinterpret_cast<Hunspell *>(handle)->spell(jstr(env, word));
 }
 
-// Likely corrections, best first, as "word\tcost" lines.
+// Likely corrections, best first, as "word\tcost" lines. [rows]: the language's keyboard rows.
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_kozhara_klik_SpellNative_candidates(JNIEnv *env, jobject, jlong handle, jstring word, jboolean ua) {
-    auto *c = reinterpret_cast<Checker *>(handle);
+Java_com_kozhara_klik_SpellNative_candidates(JNIEnv *env, jobject, jlong handle, jstring word, jstring rows) {
+    auto *h = reinterpret_cast<Hunspell *>(handle);
     std::string w8 = jstr(env, word);
     U32 w = fromUtf8(w8);
-    const Keyboard &k = ua ? uaKeyboard() : enKeyboard();
-    auto ok = [&](const U32 &s) {
-        std::string s8 = toUtf8(s);
-        return ua ? spellIn(c->ua.get(), s8) : (spellIn(c->enGb.get(), s8) || spellIn(c->enUs.get(), s8));
-    };
+    const Keyboard &k = keyboardFor(jstr(env, rows));
+    auto ok = [&](const U32 &s) { return h->spell(toUtf8(s)); };
 
     std::map<U32, double> one, found;
     edits(k, w, 0, one, true);
@@ -170,8 +162,7 @@ Java_com_kozhara_klik_SpellNative_candidates(JNIEnv *env, jobject, jlong handle,
         for (auto &[s, cost] : one) if (cost <= 0.9) edits(k, s, cost, two, false);
         for (auto &[s, cost] : two) if (cost <= 1.6 && !found.count(s) && ok(s)) found[s] = cost;
     }
-    // Hunspell's own suggestions: phonetic and word-split ideas ("моє на").
-    Hunspell *h = ua ? c->ua.get() : c->enGb.get();
+    // Hunspell's own suggestions: phonetic and word-split ideas.
     int rank = 0;
     for (auto &s8 : h->suggest(w8)) {
         U32 s = fromUtf8(s8);
@@ -194,6 +185,6 @@ Java_com_kozhara_klik_SpellNative_candidates(JNIEnv *env, jobject, jlong handle,
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_kozhara_klik_SpellNative_free(JNIEnv *, jobject, jlong handle) {
-    delete reinterpret_cast<Checker *>(handle);
+Java_com_kozhara_klik_SpellNative_close(JNIEnv *, jobject, jlong handle) {
+    delete reinterpret_cast<Hunspell *>(handle);
 }

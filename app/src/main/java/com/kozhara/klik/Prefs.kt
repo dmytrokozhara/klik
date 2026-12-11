@@ -39,6 +39,16 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_CLEANUP, "off").orEmpty()
         set(value) = sp.edit().putString(KEY_CLEANUP, value).apply()
 
+    /** The language the person dictates in (a [Lang] code). */
+    var speakLanguage: String
+        get() = sp.getString("speak_language", null) ?: Languages.default().code
+        set(value) = sp.edit().putString("speak_language", value).apply()
+
+    /** Holding the mic translates into this language (a [Lang] code). */
+    var translateTo: String
+        get() = sp.getString("translate_to", null) ?: if (speakLanguage == "en") "uk" else "en"
+        set(value) = sp.edit().putString("translate_to", value).apply()
+
     /** "Heard → written" pairs for dictation, one per line, e.g. "Клод = Claude". */
     var replacements: String
         get() = sp.getString(KEY_REPLACEMENTS, DEFAULT_REPLACEMENTS).orEmpty()
