@@ -552,7 +552,7 @@ fun FixPanel(state: KeyboardState, modifier: Modifier) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 Text(stringResource(R.string.fix_working), color = colors.onSurfaceVariant, fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
             }
-            f.result == f.original -> FixMessage(stringResource(R.string.fix_no_changes))
+            f.result == f.original -> FixMessage(stringResource(R.string.fix_no_changes) + (f.details?.let { "\n\n$it" } ?: ""))
             else -> {
                 val text = remember(f) {
                     androidx.compose.ui.text.buildAnnotatedString {
@@ -593,6 +593,10 @@ fun FixPanel(state: KeyboardState, modifier: Modifier) {
 @Composable
 private fun FixMessage(text: String) {
     Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+        Text(
+            text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+        )
     }
 }

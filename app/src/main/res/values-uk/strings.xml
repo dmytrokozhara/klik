@@ -128,4 +128,8 @@
     <string name="ai_text_e4b">Точніша, трохи повільніша, більше пам\'яті</string>
     <string name="ai_not_downloaded">завантажте в «Голосовому введенні»</string>
     <string name="ai_nano_test">Тест Gemini Nano (Android не дає клавіатурам ним користуватись)</string>
+    <string name="fix_dict">Словник: %1$s</string>
+    <string name="fix_dict_none">невідомих слів немає</string>
+    <string name="fix_gemma_none">Gemma не завантажена: виправляються лише очевидні помилки</string>
+    <string name="fix_gemma_rejected">Відповідь Gemma відкинуто:</string>
 </resources>

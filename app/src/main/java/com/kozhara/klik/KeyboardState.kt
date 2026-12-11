@@ -21,7 +21,14 @@ enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI, FIX }
  * The ✦ fix: [original] is the selection (or the whole field when [whole]); [result] is null
  * while Gemma works; [error] says why there is nothing to show.
  */
-data class FixState(val original: String, val whole: Boolean, val result: String? = null, val error: String? = null)
+data class FixState(
+    val original: String,
+    val whole: Boolean,
+    val result: String? = null,
+    val error: String? = null,
+    /** What the dictionary and Gemma did, shown when nothing changed. */
+    val details: String? = null,
+)
 
 enum class ClipAction { PIN, UNPIN, SAVE, DELETE, RENAME, CANCEL, RENAME_DONE, RENAME_CANCEL }
 

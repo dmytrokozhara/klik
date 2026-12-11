@@ -39,22 +39,49 @@ object TextAi {
      * can't see (real words used wrongly, word forms, punctuation). Without Gemma, only the
      * near-certain slips (one neighbouring key, swapped or doubled letter) are fixed.
      */
-    suspend fun fix(model: GemmaEngine?, spell: Spell, text: String): String {
+    /** What the fix produced, and what happened on the way (shown when nothing changed). */
+    class FixResult(val text: String, val found: List<Misspelling>, val gemma: String)
+
+    suspend fun fix(model: GemmaEngine?, spell: Spell, text: String): FixResult {
         val out = StringBuilder()
+        val found = mutableListOf<Misspelling>()
+        var gemma = if (model == null) "none" else "used"
         for (piece in splitText(text)) {
             val core = piece.trim()
             if (core.isEmpty()) { out.append(piece); continue }
             val miss = spell.misspellings(core)
+            found += miss
             var result = if (model == null) applySure(core, miss) else {
                 val answer = tidy(model.generate(fixPrompt(core, miss)))
-                if (answer.isNotEmpty() && !echoed(answer, core) && changeRatio(core, answer) <= 0.5) answer else core
+                // Typos change few letters even when they change many words, so compare letters.
+                when {
+                    answer.isEmpty() -> { gemma = "empty"; core }
+                    echoed(answer, core) -> { gemma = "echo"; core }
+                    charChange(core, answer) > 0.45 -> { gemma = "too_much:" + answer.take(120); core }
+                    else -> answer
+                }
             }
             // Anything the model left untouched but the dictionary is sure about.
             result = applySure(result, spell.misspellings(result).filter { m -> miss.any { it.word == m.word } })
             val lead = piece.substring(0, piece.indexOf(core))
             out.append(lead).append(result).append(piece.substring(lead.length + core.length))
         }
-        return out.toString()
+        return FixResult(out.toString(), found, gemma)
+    }
+
+    /** Share of letters changed (edit distance / length). */
+    private fun charChange(a: String, b: String): Double {
+        if (a.isEmpty()) return if (b.isEmpty()) 0.0 else 1.0
+        var prev = IntArray(b.length + 1) { it }
+        var cur = IntArray(b.length + 1)
+        for (i in 1..a.length) {
+            cur[0] = i
+            for (j in 1..b.length) {
+                cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            }
+            val t = prev; prev = cur; cur = t
+        }
+        return prev[b.length].toDouble() / maxOf(a.length, b.length)
     }
 
     private fun applySure(text: String, miss: List<Misspelling>): String {

@@ -324,7 +324,20 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
                 // Dictionary first (always there, offline); Gemma picks in context if downloaded.
                 val spell = Spell.get(this@KlikIme)
                 val gemma = dictation.textModel()
-                f.copy(result = TextAi.fix(gemma, spell, text))
+                val r = TextAi.fix(gemma, spell, text)
+                val found = r.found.distinctBy { it.word }.joinToString("; ") { m ->
+                    m.word + " → " + (m.candidates.take(3).joinToString(", ") { it.first }.ifEmpty { "?" })
+                }
+                val details = listOfNotNull(
+                    getString(R.string.fix_dict, found.ifEmpty { getString(R.string.fix_dict_none) }),
+                    when {
+                        r.gemma == "none" -> getString(R.string.fix_gemma_none)
+                        r.gemma == "used" -> null
+                        r.gemma.startsWith("too_much") -> getString(R.string.fix_gemma_rejected) + "\n" + r.gemma.removePrefix("too_much:")
+                        else -> getString(R.string.fix_gemma_rejected)
+                    },
+                ).joinToString("\n")
+                f.copy(result = r.text, details = details)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
