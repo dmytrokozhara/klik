@@ -1,6 +1,6 @@
-# Klik
+# Klik — Android keyboard with built-in AI
 
-An Android keyboard that types exactly what you press, with fast offline voice input and an on-demand text fixer. Ukrainian and English first, more layouts included.
+An Android keyboard with on-device AI: offline voice typing, Ukrainian → English translation and typo fixing, all on the phone. Otherwise it types exactly what you press. Ukrainian and English first, more layouts included.
 
 No word suggestions. No autocorrect. No ads, no accounts, no Klik server.
 
