@@ -18,7 +18,7 @@ android {
         minSdk = 33
         targetSdk = 35
         versionCode = buildNumber
-        versionName = "0.1.$buildNumber"
+        versionName = "1.0.$buildNumber"
         ndk {
             // Pixel and every phone that can run these models is 64-bit ARM.
             abiFilters += "arm64-v8a"
@@ -32,14 +32,19 @@ android {
         }
     }
 
+    // Official builds are signed with a private key that lives only in the repository's secrets
+    // (CI passes it in KLIK_KEYSTORE / KLIK_KEYSTORE_PASSWORD), so nobody else can make an APK
+    // that installs over them. Without it (forks, local builds) the debug key is used.
+    val keystore = System.getenv("KLIK_KEYSTORE")
     signingConfigs {
-        create("public") {
-            // A key that lives in the repo: every build has the same signature,
-            // so a new APK installs over the old one. See README → "Signing".
-            storeFile = rootProject.file("signing/klik-public.jks")
-            storePassword = "klikklik"
-            keyAlias = "klik"
-            keyPassword = "klikklik"
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                storeType = "pkcs12"
+                storePassword = System.getenv("KLIK_KEYSTORE_PASSWORD")
+                keyAlias = "klik"
+                keyPassword = System.getenv("KLIK_KEYSTORE_PASSWORD")
+            }
         }
     }
 
@@ -48,10 +53,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("public")
-        }
-        debug {
-            signingConfig = signingConfigs.getByName("public")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 

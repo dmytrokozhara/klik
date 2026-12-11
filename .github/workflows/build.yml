@@ -27,6 +27,24 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       # The NDK and CMake build whisper.cpp; install them up front (Gradle can't write to the runner's SDK).
+      # The private signing key, from the repository secret KLIK_SIGNING ("password:base64").
+      # Without it the APK is still built (debug-signed) but not published.
+      - name: Signing key
+        env:
+          KLIK_SIGNING: ${{ secrets.KLIK_SIGNING }}
+        run: |
+          if [ -z "$KLIK_SIGNING" ]; then
+            echo "No KLIK_SIGNING secret: this build will not be published."
+            echo "KLIK_SIGNED=0" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          pass="${KLIK_SIGNING%%:*}"
+          echo "::add-mask::$pass"
+          printf '%s' "${KLIK_SIGNING#*:}" | base64 -d > "$RUNNER_TEMP/klik.p12"
+          echo "KLIK_KEYSTORE=$RUNNER_TEMP/klik.p12" >> "$GITHUB_ENV"
+          echo "KLIK_KEYSTORE_PASSWORD=$pass" >> "$GITHUB_ENV"
+          echo "KLIK_SIGNED=1" >> "$GITHUB_ENV"
+
       - name: Install NDK and CMake
         run: |
           yes | sudo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" "cmake;3.22.1" > /dev/null
@@ -64,11 +82,11 @@ jobs:
       # One rolling release called "latest", so the download link never changes:
       # https://github.com/<owner>/klik/releases/download/latest/klik.apk
       - name: Publish "latest" release
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.KLIK_SIGNED == '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TITLE="Klik 0.1.${{ github.run_number }} (latest build)"
+          TITLE="Klik 1.0.${{ github.run_number }} (latest build)"
           NOTES="Automatic build of commit ${{ github.sha }}. Download klik.apk below and install it on your phone."
           gh release delete latest --yes --cleanup-tag || true
           sleep 5

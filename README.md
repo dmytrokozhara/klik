@@ -84,7 +84,11 @@ Kotlin + Jetpack Compose, written from scratch. Icons are [Material Symbols](htt
 
 ### Signing
 
-Builds are signed with a key that is committed to this repo (`signing/`), so a new APK always installs over the old one. That also means anyone could sign an APK with the same key: **only install Klik from this repository's releases.** A private release key will replace it before any store release.
+Official builds are signed with a private key kept only in this repository's secrets, so no one else can make an APK that installs over them. Install Klik only from this repository's releases.
+
+Builds of forks or local builds are signed with the debug key instead: they install as a separate app signature and can't update (or be updated by) the official one. To publish your own signed builds from a fork, add a repository secret `KLIK_SIGNING` with the value `password:base64-of-your-pkcs12-keystore` (key alias `klik`).
+
+Builds up to 0.1.42 used a key that was public; if you have one of those, uninstall it and install 1.0 or newer.
 
 ## License
 

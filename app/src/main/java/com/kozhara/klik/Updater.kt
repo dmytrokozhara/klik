@@ -15,7 +15,7 @@ import java.net.URL
 
 /**
  * Updates Klik from its own GitHub releases: every build of `main` is published as the release
- * "latest" titled "Klik 0.1.<build>", and the build number is the app's versionCode.
+ * "latest" titled "Klik <major>.<minor>.<build>", and the build number is the app's versionCode.
  */
 class Updater(private val context: Context) {
     data class Release(val build: Int, val name: String, val apkUrl: String)
@@ -41,11 +41,12 @@ class Updater(private val context: Context) {
             conn.disconnect()
             val json = JSONObject(body)
             val name = json.getString("name")
-            val build = Regex("""0\.1\.(\d+)""").find(name)?.groupValues?.get(1)?.toInt() ?: return@runCatching null
+            val version = Regex("""(\d+)\.(\d+)\.(\d+)""").find(name) ?: return@runCatching null
+            val build = version.groupValues[3].toInt()
             val assets = json.getJSONArray("assets")
             val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
                 .firstOrNull { it.getString("name").endsWith(".apk") } ?: return@runCatching null
-            Release(build, "0.1.$build", apk.getString("browser_download_url"))
+            Release(build, version.value, apk.getString("browser_download_url"))
         }.getOrNull()
     }
 
