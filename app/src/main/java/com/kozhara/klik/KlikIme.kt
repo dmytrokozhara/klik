@@ -67,6 +67,8 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         prefs = Prefs(this)
         haptics = Haptics(this)
         languages = orderedLanguages()
+        // Until it's chosen, the main language is the first keyboard language, not the phone's.
+        if (!prefs.hasSpeakLanguage) prefs.speakLanguage = languages.first()
         val lang = prefs.language?.takeIf { it in languages } ?: languages.first()
         state = KeyboardState(
             letters = Layouts.load(this, lang),
@@ -143,6 +145,8 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         if (!prefs.openWithMainLanguage) return
         val main = prefs.speakLanguage.takeIf { it in languages } ?: languages.firstOrNull() ?: return
         setLanguage(main)
+        // Android must know too, or its language button starts from the language it last saw.
+        tellSystem(main)
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
@@ -702,10 +706,16 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         val next = languages[(i + 1) % languages.size]
         setLanguage(next)
         // Tell the system too, so its language button continues from the right place.
+        tellSystem(next)
+    }
+
+    /** Makes Android's current keyboard language match Klik's. */
+    private fun tellSystem(id: String) {
         val imm = getSystemService(InputMethodManager::class.java)
+        if (imm.currentInputMethodSubtype?.getExtraValueOf("layout") == id) return
         val imi = imm.inputMethodList.firstOrNull { it.packageName == packageName } ?: return
         val subtype = (0 until imi.subtypeCount).map { imi.getSubtypeAt(it) }
-            .firstOrNull { it.getExtraValueOf("layout") == next } ?: return
+            .firstOrNull { it.getExtraValueOf("layout") == id } ?: return
         runCatching { switchInputMethod(imi.id, subtype) }
     }
 

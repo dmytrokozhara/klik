@@ -39,6 +39,8 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_CLEANUP, "off").orEmpty()
         set(value) = sp.edit().putString(KEY_CLEANUP, value).apply()
 
+    val hasSpeakLanguage: Boolean get() = sp.contains("speak_language")
+
     /** The language the person dictates in (a [Lang] code). */
     var speakLanguage: String
         get() = sp.getString("speak_language", null) ?: Languages.default().code
