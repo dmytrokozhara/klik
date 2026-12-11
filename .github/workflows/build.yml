@@ -33,6 +33,9 @@ jobs:
         env:
           KLIK_SIGNING: ${{ secrets.KLIK_SIGNING }}
         run: |
+          # The debug key (used without the secret) needs a writable Android home.
+          mkdir -p "$RUNNER_TEMP/android-user"
+          echo "ANDROID_USER_HOME=$RUNNER_TEMP/android-user" >> "$GITHUB_ENV"
           if [ -z "$KLIK_SIGNING" ]; then
             echo "No KLIK_SIGNING secret: this build will not be published."
             echo "KLIK_SIGNED=0" >> "$GITHUB_ENV"
