@@ -41,7 +41,7 @@ class Prefs(context: Context) {
 
     /** Gemma for text work (clean-up, translation, ✦ fix): "e2b" (faster) or "e4b" (more accurate). */
     var textModel: String
-        get() = sp.getString("text_model", "e2b").orEmpty()
+        get() = sp.getString("text_model", "e4b").orEmpty()
         set(value) = sp.edit().putString("text_model", value).apply()
 
     /** Run Whisper on the GPU (Vulkan) when possible. Turned off automatically after a GPU crash. */

@@ -37,6 +37,15 @@ jobs:
           git clone --depth 1 --branch v1.4.309 https://github.com/KhronosGroup/Vulkan-Headers "$RUNNER_TEMP/vulkan-headers"
           echo "VULKAN_HEADERS=$RUNNER_TEMP/vulkan-headers" >> "$GITHUB_ENV"
 
+      # Spelling dictionaries (Hunspell): Ukrainian from dict_uk, British and American English.
+      - name: Dictionaries
+        run: |
+          mkdir -p app/src/main/assets/dicts
+          for f in uk_UA/uk_UA.aff uk_UA/uk_UA.dic en/en_GB.aff en/en_GB.dic en/en_US.aff en/en_US.dic; do
+            curl -sSfL -o "app/src/main/assets/dicts/$(basename $f)" "https://raw.githubusercontent.com/LibreOffice/dictionaries/master/$f"
+          done
+          ls -la app/src/main/assets/dicts
+
       # sherpa-onnx native libraries (Parakeet speech recognition). The Kotlin API in
       # app/src/main/java/com/k2fsa/sherpa/onnx is copied from the same version.
       - name: sherpa-onnx libraries

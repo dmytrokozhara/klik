@@ -315,9 +315,10 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         fixJob = lifecycleScope.launch {
             val f = state.fix ?: return@launch
             state.fix = try {
+                // Dictionary first (always there, offline); Gemma picks in context if downloaded.
+                val spell = Spell.get(this@KlikIme)
                 val gemma = dictation.textModel()
-                if (gemma == null) f.copy(error = getString(R.string.fix_need_gemma))
-                else f.copy(result = TextAi.fix(gemma, text))
+                f.copy(result = TextAi.fix(gemma, spell, text))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
