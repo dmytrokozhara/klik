@@ -1,75 +1,42 @@
 # Klik
 
-An Android keyboard that types exactly what you press.
+An Android keyboard that types exactly what you press, with fast offline voice input and an on-demand text fixer. Ukrainian and English first, more layouts included.
 
-No word suggestions. No autocorrect. No tracking. Built and tuned on a Google Pixel 11 Pro, works on any phone with Android 12 or newer.
+No word suggestions. No autocorrect. No ads, no accounts, no Klik server.
 
-**[Download the latest APK](https://github.com/dmytrokozhara/klik/releases/download/latest/klik.apk)**
+**[Download the latest APK](https://github.com/dmytrokozhara/klik/releases/latest/download/klik.apk)** · Android 13 or newer, 64-bit ARM phones. Built and tuned on a Google Pixel 11 Pro.
 
-## Why
+## What it does
 
-Stock keyboards keep "fixing" what you type and get glitchy with every update. Klik does the opposite: the keys type what they say, and anything smart only happens when you press a button for it.
-
-## Principles
-
-- **What you press is what you get.** No suggestions, no autocorrect, no surprise changes.
-- **Smart features are opt-in, per press.** Voice, text fixing and translation run only when you tap their button, and always show you the change before applying it.
-- **Your keys, your API.** Cloud features will use *your own* Gemini or Claude API key, stored encrypted on the phone. No Klik server in the middle.
-- **Nothing leaves the phone unless you ask.** Klik's own code makes no network requests. Clipboard history is stored only on the phone, and anything an app marks as sensitive (passwords) is never stored. Note: since 0.3 the APK lists the internet permission, added by Google's ML Kit library for the built-in AI check; whether Klik keeps it is still being decided.
-
-## Status
-
-| Feature | Status |
-|---|---|
-| Ukrainian and English layouts, numbers and symbols | ✅ 0.1 |
-| Long press for digits and extra letters (ґ, ', !, ?) | ✅ 0.1 |
-| Crisp key vibration (Pixel haptic primitives) | ✅ 0.1 |
-| Material You colours, light and dark | ✅ 0.1 |
-| Enter key follows the app (send, search, next, done) | ✅ 0.1 |
-| Optional capital letter at sentence start (off by default) | ✅ 0.1 |
-| Clipboard: 3 pinned, Saved (named templates), 30 recent, images too | ✅ 0.2 |
-| "Just copied" chip: paste a copied image or text in one tap | ✅ 0.2 |
-| Emoji panel in Google's order: recent, categories, skin tones (long press) | ✅ 0.2 |
-| Voice input, offline: instant start, up to 10+ minutes, recognised while you speak (NVIDIA Parakeet TDT 0.6B v3, ~25× faster than real time on the phone; Gemini cloud as an option) | ✅ 0.1 |
-| Hold the mic to dictate in Ukrainian and get English (Gemma 4 E4B on the phone); optional tidy-up; "heard = written" replacements | ✅ 0.1 |
-| ✦ fix: offline dictionary check (Hunspell, Ukrainian dict_uk + English) with keyboard-aware candidates, then Gemma 4 E4B by meaning; shows the changes | ✅ 0.1 |
-| Screenshots in the clipboard history (optional) | ✅ 0.1 |
-| ✦ Fix text with Gemini or Claude, with preview | 🔜 |
-| Copied message → translation and reply options | 🔜 |
-| Save a note to your wiki / any webhook (title, date, source app) | 🔜 |
+- **Keys type what they say.** Nothing is changed behind your back. Long-press for digits and extra characters; double-tap Shift for Caps Lock; long-press the space bar to switch language.
+- **Voice input, offline.** Tap the mic and speak, for as long as you like: the text appears in the field as you talk. Recognition is NVIDIA Parakeet running on the phone, about 25 times faster than real time, with punctuation and capitals. A "heard = written" list fixes names it can't know (Клод = Claude).
+- **Dictate in Ukrainian, get English.** Hold the mic until it buzzes twice; Gemma translates on the phone when you finish.
+- **✦ Fix.** Fixes the selection, or the whole field: a Ukrainian and English dictionary finds typos instantly (it knows which keys are neighbours), then Gemma checks the meaning. You see every change and accept or close.
+- **Clipboard that remembers.** 3 pinned items, Saved items with names, the last 30 copies including pictures, and new screenshots if you allow it. What you just copied shows up as a one-tap chip. Anything an app marks as sensitive (passwords) is never stored.
+- **Emoji** in Google's order, with recents that stay put while you tap.
+- **Looks like Android.** Material You colours, Google Sans, crisp Pixel haptics, light and dark.
 
 ## Install
 
-1. Download [klik.apk](https://github.com/dmytrokozhara/klik/releases/download/latest/klik.apk) on your phone and open it. Allow installing from your browser if Android asks.
-2. Open **Klik** from the app list.
-3. Tap **Open keyboard settings** and turn Klik on.
-4. Tap **Choose keyboard** and pick Klik.
+1. On your phone, download [klik.apk](https://github.com/dmytrokozhara/klik/releases/latest/download/klik.apk) and open it. Allow your browser to install apps if Android asks.
+2. Open **Klik** and follow the setup: turn the keyboard on and choose it.
+3. For voice: **Voice input → Allow microphone**, then download **Parakeet** (670 MB).
+4. For translation and ✦ Fix by meaning: **Built-in AI → Gemma 4 E4B** (3.7 GB, Wi-Fi recommended). Without it, ✦ Fix still corrects clear typos from the dictionary.
 
-Updates: open Klik; when a new build is out, the top of the settings says **Update available → Update**. Klik downloads it from this repository's releases and opens Android's installer (allow Klik to install apps the first time).
+**Updates:** open Klik; when a new build is out, the top of its settings says **Update available → Update**.
 
-Tips: switch language with Android's own language button (bottom right, under the keyboard) or long-press the space bar. Hide the keyboard with Android's button bottom left. Double-tap Shift for Caps Lock.
+## Privacy
+
+Everything runs on the phone: typing, voice, translation, fixing. Klik connects to the internet only to download its models and updates (from Hugging Face and this repository), and, if you choose it, to send dictation to Google Gemini with your own API key. Clipboard history stays on the phone and is excluded from Android backups.
 
 ## Add a language
 
-Klik ships Ukrainian, English, German, French, Spanish, Polish, Italian and Portuguese. Turn languages on in Android: Settings → System → Keyboard → On-screen keyboard → Klik.
+Klik ships Ukrainian, English, German, French, Spanish, Polish, Italian and Portuguese layouts. Turn them on in Android: Settings → System → Keyboard → On-screen keyboard → Klik.
 
 Layouts are JSON files in [`app/src/main/assets/layouts`](app/src/main/assets/layouts). To add one: copy `en.json` and change the keys, add a `<subtype>` for it in [`res/xml/method.xml`](app/src/main/res/xml/method.xml) with a new `subtypeId`, and its name as `subtype_<id>` in the strings files. No Kotlin code needed.
 
-```json
-{
-  "id": "pl",
-  "name": "Polski",
-  "abc": "ABC",
-  "rows": [
-    ["q:1", "w:2", "e:ę", "..."],
-    ["{shift}", "z:ż", "...", "{bksp}"],
-    ["{sym}", ",:?", "{lang}", "{space:4}", ".:!", "{enter}"]
-  ]
-}
-```
-
-- `"q"` types q. `"q:1"` types q and 1 on long press.
-- Special keys: `{shift}` `{bksp}` `{sym}` `{lang}` `{space}` `{enter}` `{gap}`. Add a width with `{space:4}`; a letter key is 1.
+- `"q"` types q. `"q:1"` types q, and 1 on long press.
+- Special keys: `{shift}` `{bksp}` `{sym}` `{emoji}` `{space}` `{enter}` `{gap}`. Add a width with `{space:6}`; a letter key is 1.
 - For a key whose character is `:` or anything unusual, use the object form: `{"k": ":", "alt": ";", "w": 1}`.
 
 ## Build
@@ -78,18 +45,24 @@ Layouts are JSON files in [`app/src/main/assets/layouts`](app/src/main/assets/la
 ./gradlew assembleRelease
 ```
 
-Every push to `main` is built by GitHub Actions and published as the [latest release](https://github.com/dmytrokozhara/klik/releases/tag/latest).
+Needs the Android NDK and CMake (for Hunspell). The CI workflow also fetches the spelling dictionaries and the sherpa-onnx libraries; see [`.github/workflows/build.yml`](.github/workflows/build.yml). Every push to `main` is built and published as the latest release.
 
-Kotlin + Jetpack Compose, written from scratch. Icons are [Material Symbols](https://fonts.google.com/icons) (Apache-2.0).
+Kotlin + Jetpack Compose, written from scratch.
 
-### Signing
+### Signing and forks
 
 Official builds are signed with a private key kept only in this repository's secrets, so no one else can make an APK that installs over them. Install Klik only from this repository's releases.
 
-Builds of forks or local builds are signed with the debug key instead: they install as a separate app signature and can't update (or be updated by) the official one. To publish your own signed builds from a fork, add a repository secret `KLIK_SIGNING` with the value `password:base64-of-your-pkcs12-keystore` (key alias `klik`).
+Forks and local builds are signed with the debug key: they can't update, or be updated by, the official app. To publish your own signed builds from a fork, add a repository secret `KLIK_SIGNING` with the value `password:base64-of-your-pkcs12-keystore` (key alias `klik`), and point `Updater.kt` at your repository.
 
-Builds up to 0.1.42 used a key that was public; if you have one of those, uninstall it and install 1.0 or newer.
+Builds up to 0.1.42 were signed with a public key; if you have one of those, uninstall it and install 1.0 or newer.
+
+## Built with
+
+[NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC-BY-4.0) via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) · [Gemma 4](https://ai.google.dev/gemma) (Gemma Terms of Use) via [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) (Apache-2.0) · [Hunspell](https://github.com/hunspell/hunspell) (MPL-1.1/GPL-2.0/LGPL-2.1) with [dict_uk](https://github.com/brown-uk/dict_uk) and the [LibreOffice English dictionaries](https://github.com/LibreOffice/dictionaries) · [Material Symbols](https://fonts.google.com/icons) (Apache-2.0) · [Google emoji metadata](https://github.com/googlefonts/emoji-metadata) (Apache-2.0).
+
+Models are downloaded by the app from their publishers' pages and are not part of this repository.
 
 ## License
 
-[Apache-2.0](LICENSE)
+Klik's own code: [Apache-2.0](LICENSE).

@@ -422,6 +422,23 @@ private fun AboutScreen(back: () -> Unit) {
             },
             { shape -> SettingsRow(shape, stringResource(R.string.settings_license), subtitle = "Apache-2.0") },
         )
+        GroupLabel(stringResource(R.string.about_credits))
+        val credits = listOf(
+            "NVIDIA Parakeet TDT 0.6B v3" to "CC-BY-4.0 · speech recognition",
+            "sherpa-onnx (k2-fsa)" to "Apache-2.0 · runs Parakeet",
+            "Gemma 4 E4B (Google)" to "Gemma Terms of Use · translation, ✦ fix",
+            "LiteRT-LM (Google)" to "Apache-2.0 · runs Gemma",
+            "Hunspell" to "MPL-1.1 / GPL-2.0 / LGPL-2.1 · spell checking",
+            "dict_uk (brown-uk)" to "MPL-1.1 / GPL / LGPL · Ukrainian dictionary",
+            "English dictionaries (LibreOffice)" to "LGPL / BSD-style · en_GB, en_US",
+            "Material Symbols" to "Apache-2.0 · icons",
+            "Emoji metadata (Google Fonts)" to "Apache-2.0 · emoji order",
+        )
+        val creditRows: List<RowFn> = credits.map { (name, what) ->
+            val r: RowFn = { shape -> SettingsRow(shape, name, subtitle = what) }
+            r
+        }
+        Group(*creditRows.toTypedArray())
         UpdateSection(alwaysShow = true)
     }
 }

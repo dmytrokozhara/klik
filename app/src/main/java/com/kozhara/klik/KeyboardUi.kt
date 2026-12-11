@@ -196,7 +196,7 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
                     }
                 }
                 // Right, under the thumb: from least to most used.
-                ToolbarButton(R.drawable.ic_edit_note, R.string.toolbar_note) { listener.onToolbar(ToolbarAction.NOTE) }
+                // The 📝 note-to-wiki button comes back when it is built (ToolbarAction.NOTE).
                 ToolbarButton(
                     R.drawable.ic_content_paste, R.string.toolbar_clipboard,
                     active = state.panel == Panel.CLIPBOARD,

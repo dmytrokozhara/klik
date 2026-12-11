@@ -142,4 +142,5 @@
     <string name="voice_replacements_label">Heard = written</string>
     <string name="ai_gemma_summary">Translation (hold the mic), the ✦ fix and the optional tidy-up after dictation. Runs on the phone.</string>
     <string name="ai_delete">Delete</string>
+    <string name="about_credits">Built with</string>
 </resources>

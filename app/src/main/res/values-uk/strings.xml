@@ -140,4 +140,5 @@
     <string name="voice_replacements_label">Як чую = як писати</string>
     <string name="ai_gemma_summary">Переклад (утримання мікрофона), кнопка ✦ і причісування після диктування, якщо увімкнене. Працює на телефоні.</string>
     <string name="ai_delete">Видалити</string>
+    <string name="about_credits">Зроблено з</string>
 </resources>
