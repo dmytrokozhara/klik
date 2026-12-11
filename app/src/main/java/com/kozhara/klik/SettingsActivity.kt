@@ -109,7 +109,7 @@ private fun SettingsApp(
         Screen.MAIN -> MainScreen(refresh, isEnabled, isSelected, close) { screen = it }
         Screen.PREFERENCES -> PreferencesScreen(back)
         Screen.VOICE -> VoiceScreen(refresh, askMic, back)
-        Screen.AI -> SettingsPage(stringResource(R.string.settings_ai), back) { AiLabSection() }
+        Screen.AI -> SettingsPage(stringResource(R.string.settings_ai), back) { AiScreen() }
         Screen.ABOUT -> AboutScreen(back)
     }
 }
@@ -442,4 +442,32 @@ private fun UpdateSection(alwaysShow: Boolean = false) {
             },
         )
     })
+}
+
+/** Which Gemma does the text work, and the Gemini Nano test (Nano itself can't work in a keyboard). */
+@Composable
+private fun AiScreen() {
+    val context = LocalContext.current
+    val prefs = remember { Prefs(context) }
+    val files = remember { ModelFiles(context) }
+    var model by remember { mutableStateOf(prefs.textModel) }
+    GroupLabel(stringResource(R.string.ai_text_model))
+    val rows: List<RowFn> = listOf(
+        Triple("e2b", SpeechModel.GEMMA_E2B, R.string.ai_text_e2b),
+        Triple("e4b", SpeechModel.GEMMA_E4B, R.string.ai_text_e4b),
+    ).map { (key, m, sub) ->
+        val r: RowFn = { shape ->
+            val ready = files.isReady(m)
+            SettingsRow(
+                shape, m.title,
+                subtitle = stringResource(sub) + if (ready) "" else " · " + stringResource(R.string.ai_not_downloaded),
+                onClick = { model = key; prefs.textModel = key },
+                trailing = { RadioButton(selected = model == key, onClick = { model = key; prefs.textModel = key }) },
+            )
+        }
+        r
+    }
+    Group(*rows.toTypedArray())
+    GroupLabel(stringResource(R.string.ai_nano_test))
+    AiLabSection()
 }

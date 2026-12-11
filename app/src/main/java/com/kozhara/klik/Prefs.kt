@@ -39,6 +39,11 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_CLEANUP, "full").orEmpty()
         set(value) = sp.edit().putString(KEY_CLEANUP, value).apply()
 
+    /** Gemma for text work (clean-up, translation, ✦ fix): "e2b" (faster) or "e4b" (more accurate). */
+    var textModel: String
+        get() = sp.getString("text_model", "e2b").orEmpty()
+        set(value) = sp.edit().putString("text_model", value).apply()
+
     /** Run Whisper on the GPU (Vulkan) when possible. Turned off automatically after a GPU crash. */
     var whisperGpu: Boolean
         get() = sp.getBoolean(KEY_WHISPER_GPU_V2, false)

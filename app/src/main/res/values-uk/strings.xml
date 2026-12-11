@@ -78,7 +78,7 @@
     <string name="settings_languages">Мови</string>
     <string name="settings_preferences">Параметри</string>
     <string name="settings_ai">Вбудований ШІ</string>
-    <string name="settings_ai_summary">Gemini Nano на цьому телефоні</string>
+    <string name="settings_ai_summary">Gemma на цьому телефоні</string>
     <string name="settings_about">Про застосунок</string>
     <string name="settings_license">Ліцензія</string>
     <string name="voice_key_missing">Додайте свій API-ключ нижче</string>
@@ -123,4 +123,9 @@
     <string name="fix_working">Gemma перевіряє текст…</string>
     <string name="fix_no_changes">Помилок не знайдено</string>
     <string name="fix_accept">Прийняти</string>
+    <string name="ai_text_model">Модель для тексту: причісування, переклад, ✦</string>
+    <string name="ai_text_e2b">Швидша</string>
+    <string name="ai_text_e4b">Точніша, трохи повільніша, більше пам\'яті</string>
+    <string name="ai_not_downloaded">завантажте в «Голосовому введенні»</string>
+    <string name="ai_nano_test">Тест Gemini Nano (Android не дає клавіатурам ним користуватись)</string>
 </resources>

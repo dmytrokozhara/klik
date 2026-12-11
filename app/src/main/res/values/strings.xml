@@ -80,7 +80,7 @@
     <string name="settings_languages">Languages</string>
     <string name="settings_preferences">Preferences</string>
     <string name="settings_ai">Built-in AI</string>
-    <string name="settings_ai_summary">Gemini Nano on this phone</string>
+    <string name="settings_ai_summary">Gemma on this phone</string>
     <string name="settings_about">About</string>
     <string name="settings_license">Licence</string>
     <string name="voice_key_missing">Add your API key below</string>
@@ -125,4 +125,9 @@
     <string name="fix_working">Gemma is checking the text…</string>
     <string name="fix_no_changes">No mistakes found</string>
     <string name="fix_accept">Accept</string>
+    <string name="ai_text_model">Model for text: clean-up, translation, ✦ fix</string>
+    <string name="ai_text_e2b">Faster</string>
+    <string name="ai_text_e4b">More accurate, a bit slower, uses more memory</string>
+    <string name="ai_not_downloaded">download it under Voice input</string>
+    <string name="ai_nano_test">Gemini Nano test (Android doesn\'t let keyboards use it)</string>
 </resources>

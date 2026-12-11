@@ -445,11 +445,11 @@ class Dictation(
 
     private val loadLock = Mutex()
 
-    /** Gemma for text work: the one dictation already uses if it is Gemma, else whichever is downloaded. */
+    /** Gemma for text work: the one chosen in settings, else whichever is downloaded. */
     private fun textModelChoice(): SpeechModel? {
-        val chosen = SpeechChoice.of(prefs.speechEngine).model
-        if (chosen == SpeechModel.GEMMA_E4B && files.isReady(chosen)) return chosen
-        return listOf(SpeechModel.GEMMA_E2B, SpeechModel.GEMMA_E4B).firstOrNull { files.isReady(it) }
+        val order = if (prefs.textModel == "e4b") listOf(SpeechModel.GEMMA_E4B, SpeechModel.GEMMA_E2B)
+        else listOf(SpeechModel.GEMMA_E2B, SpeechModel.GEMMA_E4B)
+        return order.firstOrNull { files.isReady(it) }
     }
 
     /** The Gemma used for clean-up, translation and the ✦ fix button; null if none is downloaded. */
