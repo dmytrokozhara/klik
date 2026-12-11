@@ -106,10 +106,7 @@ private fun SpeechLab(onBack: () -> Unit) {
 
     val runs = remember {
         listOf(
-            EngineRun("Whisper large-v3-turbo · offline", SpeechModel.WHISPER_TURBO),
             EngineRun("Parakeet v3 (NVIDIA) · offline", SpeechModel.PARAKEET),
-            EngineRun("Gemma 4 E2B · offline", SpeechModel.GEMMA_E2B),
-            EngineRun("Gemma 4 E4B · offline", SpeechModel.GEMMA_E4B),
             EngineRun("Gemini · cloud", null),
         )
     }
@@ -238,29 +235,14 @@ private suspend fun recognise(r: EngineRun, pcm: ShortArray, files: ModelFiles, 
     val t0 = System.currentTimeMillis()
     r.status = "loading model…"
     val engine: SpeechEngine = try {
-        val m = r.model
-        if (m == null) {
-            GeminiCloudEngine(key.trim(), model.trim())
-        } else if (m == SpeechModel.WHISPER_TURBO) {
-            WhisperEngine.load(files.file(m).path, Prefs(files.context))
-        } else if (m == SpeechModel.PARAKEET) {
-            ParakeetEngine.load(files)
-        } else {
-            GemmaEngine.load(files.file(m).path)
-        }
+        if (r.model == null) GeminiCloudEngine(key.trim(), model.trim()) else ParakeetEngine.load(files)
     } catch (e: Throwable) {
         r.status = "could not load: ${e.message}"
         r.busy = false
         return
     }
     val loadSec = (System.currentTimeMillis() - t0) / 1000.0
-    // Where did it run? For Gemma: GPU, or CPU with the reason the GPU failed. Whisper runs on the CPU.
-    val where = when (engine) {
-        is GemmaEngine -> if (engine.gpuError == null) "on GPU" else "on CPU (GPU failed: ${engine.gpuError.take(120)})"
-        is WhisperEngine -> "on ${engine.backend}"
-        is ParakeetEngine -> "on CPU"
-        else -> "in the cloud"
-    }
+    val where = if (engine is ParakeetEngine) "on CPU" else "in the cloud"
     val t1 = System.currentTimeMillis()
     val pieces = mutableListOf<String>()
     try {
@@ -290,8 +272,8 @@ private suspend fun clean(r: EngineRun, files: ModelFiles) {
     val t0 = System.currentTimeMillis()
     r.cleaned = try {
         // The same Gemma clean-up the keyboard does after dictation.
-        val m = listOf(SpeechModel.GEMMA_E2B, SpeechModel.GEMMA_E4B).firstOrNull { files.isReady(it) }
-            ?: error("download Gemma E2B first")
+        val m = SpeechModel.GEMMA_E4B
+        if (!files.isReady(m)) error("download Gemma 4 E4B first (Built-in AI)")
         val gemma = GemmaEngine.load(files.file(m).path)
         val text = try { TextAi.cleanup(gemma, r.pieces) } finally { withContext(Dispatchers.Default) { gemma.close() } }
         text + "\n\n(" + "%.1f".format((System.currentTimeMillis() - t0) / 1000.0) + " s)"

@@ -99,7 +99,7 @@ class PcmRecorder {
 
 /**
  * Recognisers sometimes "say" things nobody said: Gemma (a chat model) can echo its own
- * instruction or label its answer, and Whisper invents stock phrases from video subtitles on
+ * instruction or label its answer, and Whisper-style models invent stock phrases from video subtitles on
  * silence ("Дякую за перегляд", "Субтитри…"). These are removed sentence by sentence.
  */
 object Transcript {
@@ -223,79 +223,19 @@ interface SpeechEngine : AutoCloseable {
     suspend fun transcribe(pcm: ShortArray): String
 }
 
-object WhisperNative {
-    init {
-        System.loadLibrary("klikwhisper")
-    }
-
-    external fun init(modelPath: String, useGpu: Boolean): Long
-    external fun gpus(): ByteArray
-    external fun transcribe(handle: Long, samples: FloatArray, language: String, threads: Int, audioCtx: Int): ByteArray
-    external fun free(handle: Long)
-}
-
-/** OpenAI Whisper through whisper.cpp, fully offline; on the GPU (Vulkan) when it can be. */
-class WhisperEngine private constructor(private val handle: Long, val backend: String) : SpeechEngine {
-    private val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(4, 8)
-
-    override suspend fun transcribe(pcm: ShortArray): String = withContext(Dispatchers.Default) {
-        Transcript.clean(String(WhisperNative.transcribe(handle, Audio.toFloat(pcm), "uk", threads, audioCtx(pcm.size)), Charsets.UTF_8))
-    }
-
-    override fun close() = WhisperNative.free(handle)
-
-    companion object {
-        /**
-         * Whisper always "listens" to a 30 s window (1500 steps of 20 ms), so 8 s of speech costs
-         * as much as 30. Limiting the window to the speech (plus a margin) makes short pieces
-         * several times faster; past ~25 s the full window is used.
-         */
-        fun audioCtx(samples: Int): Int {
-            val steps = samples / (SAMPLE_RATE / 50) + 128
-            return if (steps >= 1300) 0 else ((steps + 63) / 64) * 64
-        }
-
-        /**
-         * Loads on the GPU if allowed, and proves it with a short warm-up. A GPU driver crash would
-         * kill the keyboard, so a marker is set during the attempt: if the app died with it set,
-         * the next load goes straight to the CPU and turns the GPU option off.
-         */
-        suspend fun load(path: String, prefs: Prefs): WhisperEngine = withContext(Dispatchers.Default) {
-            if (prefs.whisperGpuAttempt) {
-                prefs.whisperGpuAttempt = false
-                prefs.whisperGpu = false
-            }
-            val gpus = String(WhisperNative.gpus(), Charsets.UTF_8)
-            if (prefs.whisperGpu && gpus.isNotEmpty()) {
-                prefs.whisperGpuAttempt = true
-                val h = WhisperNative.init(path, true)
-                if (h != 0L) {
-                    val warm = WhisperNative.transcribe(h, FloatArray(SAMPLE_RATE), "uk", 4, audioCtx(SAMPLE_RATE))
-                    prefs.whisperGpuAttempt = false
-                    return@withContext WhisperEngine(h, "GPU (Vulkan: $gpus)").also { warm.size }
-                }
-                prefs.whisperGpuAttempt = false
-            }
-            val h = WhisperNative.init(path, false)
-            check(h != 0L) { "Whisper model failed to load" }
-            WhisperEngine(h, if (gpus.isEmpty()) "CPU (no GPU found)" else "CPU")
-        }
-    }
-}
-
 /**
- * Gemma 4 with audio input through LiteRT-LM, fully offline.
- * [backend] says where it actually runs; [gpuError] says why the GPU was not used, if it wasn't.
+ * Gemma 4 E4B on the phone (GPU, CPU if the GPU won't start), for text: translation, the ✦ fix
+ * and tidying dictation. Speech recognition is Parakeet's job.
  */
 class GemmaEngine private constructor(
     private val engine: Engine,
     val backend: String,
     val gpuError: String?,
-) : SpeechEngine {
-    /** One conversation at a time: speech and text requests take turns. */
+) : AutoCloseable {
+    /** One conversation at a time. */
     private val lock = kotlinx.coroutines.sync.Mutex()
 
-    /** Plain text in, text out (clean-up, translation, fixes). */
+    /** Plain text in, text out. */
     suspend fun generate(prompt: String): String = withContext(Dispatchers.Default) {
         lock.withLock {
             engine.createConversation().use { conversation ->
@@ -304,27 +244,24 @@ class GemmaEngine private constructor(
         }
     }
 
-    override suspend fun transcribe(pcm: ShortArray): String = withContext(Dispatchers.Default) {
-        lock.withLock { transcribeLocked(pcm) }
-    }
-
-    private fun transcribeLocked(pcm: ShortArray): String =
-        engine.createConversation().use { conversation ->
-            conversation.sendMessage(
-                Contents.of(
-                    Content.AudioBytes(Audio.wav(pcm)),
-                    Content.Text(
-                        "Transcribe the following speech segment in Ukrainian into Ukrainian text. " +
-                            "Only output the transcription, with no newlines."
-                    ),
-                )
-            ).toString().let(Transcript::clean)
-        }
-
     override fun close() = engine.close()
 
     companion object {
         /** Tries the GPU first, then the CPU, and remembers which one worked. */
+        suspend fun load(path: String): GemmaEngine = withContext(Dispatchers.Default) {
+            val gpu = runCatching {
+                Engine(EngineConfig(modelPath = path, backend = Backend.GPU())).also { it.initialize() }
+            }
+            gpu.getOrNull()?.let { return@withContext GemmaEngine(it, "GPU", null) }
+            val why = gpu.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
+            android.util.Log.w("Klik", "Gemma: GPU backend failed, using CPU: $why")
+            val cpu = Engine(EngineConfig(modelPath = path, backend = Backend.CPU())).also { it.initialize() }
+            GemmaEngine(cpu, "CPU", why)
+        }
+    }
+}
+
+/** Tries the GPU first, then the CPU, and remembers which one worked. */
         suspend fun load(path: String): GemmaEngine = withContext(Dispatchers.Default) {
             val gpu = runCatching {
                 Engine(EngineConfig(modelPath = path, backend = Backend.GPU(), audioBackend = Backend.CPU()))
@@ -435,21 +372,13 @@ class GeminiCloudEngine(private val apiKey: String, private val model: String) :
 /** One file of a model: where it comes from and its name on the phone. */
 class ModelPart(val url: String, val file: String)
 
-/** A speech model; most are one file, Parakeet is four. */
+/** The on-device models: Parakeet for speech, Gemma for text. */
 enum class SpeechModel(val title: String, val sizeMb: Int, val parts: List<ModelPart>) {
-    WHISPER_TURBO(
-        "Whisper large-v3-turbo", 547,
-        listOf(ModelPart("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin", "ggml-large-v3-turbo-q5_0.bin")),
-    ),
     PARAKEET(
         "Parakeet TDT 0.6B v3", 670,
         listOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt").map {
             ModelPart("https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/$it", "parakeet-v3-$it")
         },
-    ),
-    GEMMA_E2B(
-        "Gemma 4 E2B", 2583,
-        listOf(ModelPart("https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm", "gemma-4-E2B-it.litertlm")),
     ),
     GEMMA_E4B(
         "Gemma 4 E4B", 3654,
@@ -469,7 +398,12 @@ class ModelFiles(val context: Context) {
     }
 
     companion object {
-        private val OBSOLETE = listOf("gemma-4-E4B-it-gpu.litertlm")
+        private val OBSOLETE = listOf(
+            "gemma-4-E4B-it-gpu.litertlm",
+            // Replaced by Parakeet (speech) and Gemma E4B (text).
+            "ggml-large-v3-turbo-q5_0.bin",
+            "gemma-4-E2B-it.litertlm",
+        )
     }
 
     /** The model's main file. */

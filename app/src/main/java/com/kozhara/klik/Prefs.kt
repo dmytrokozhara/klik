@@ -31,34 +31,24 @@ class Prefs(context: Context) {
 
     /** Recogniser for dictation, see [SpeechChoice]. */
     var speechEngine: String
-        get() = sp.getString(KEY_SPEECH, SpeechChoice.HYBRID.key).orEmpty()
+        get() = sp.getString(KEY_SPEECH, SpeechChoice.PARAKEET.key).orEmpty()
         set(value) = sp.edit().putString(KEY_SPEECH, value).apply()
 
-    /** Clean-up after dictation: "full", "fast" (Gemini Nano variants) or "off". */
+    /** Gemma tidy-up after dictation: "full" or "off" (default: Parakeet already punctuates). */
     var cleanup: String
-        get() = sp.getString(KEY_CLEANUP, "full").orEmpty()
+        get() = sp.getString(KEY_CLEANUP, "off").orEmpty()
         set(value) = sp.edit().putString(KEY_CLEANUP, value).apply()
 
-    /** Gemma for text work (clean-up, translation, ✦ fix): "e2b" (faster) or "e4b" (more accurate). */
-    var textModel: String
-        get() = sp.getString("text_model", "e4b").orEmpty()
-        set(value) = sp.edit().putString("text_model", value).apply()
-
-    /** Run Whisper on the GPU (Vulkan) when possible. Turned off automatically after a GPU crash. */
-    var whisperGpu: Boolean
-        get() = sp.getBoolean(KEY_WHISPER_GPU_V2, false)
-        set(value) = sp.edit().putBoolean(KEY_WHISPER_GPU_V2, value).commit().let { }
-
-    /** Set while a GPU load is being tried; still set on the next start = it crashed. */
-    var whisperGpuAttempt: Boolean
-        get() = sp.getBoolean(KEY_WHISPER_GPU_ATTEMPT, false)
-        set(value) = sp.edit().putBoolean(KEY_WHISPER_GPU_ATTEMPT, value).commit().let { }
+    /** "Heard → written" pairs for dictation, one per line, e.g. "Клод = Claude". */
+    var replacements: String
+        get() = sp.getString(KEY_REPLACEMENTS, DEFAULT_REPLACEMENTS).orEmpty()
+        set(value) = sp.edit().putString(KEY_REPLACEMENTS, value).apply()
 
     companion object {
-        private const val KEY_WHISPER_GPU_V2 = "whisper_gpu_v2"
-        private const val KEY_WHISPER_GPU_ATTEMPT = "whisper_gpu_attempt"
         private const val KEY_SPEECH = "speech_engine"
-        private const val KEY_CLEANUP = "cleanup"
+        private const val KEY_CLEANUP = "cleanup_v2"
+        private const val KEY_REPLACEMENTS = "replacements"
+        const val DEFAULT_REPLACEMENTS = "Клод = Claude\nДжимнай = Gemini\nДжеміні = Gemini"
         private const val KEY_GEMINI_KEY = "gemini_key"
         private const val KEY_GEMINI_MODEL = "gemini_model"
         private const val KEY_HAPTICS = "haptics"

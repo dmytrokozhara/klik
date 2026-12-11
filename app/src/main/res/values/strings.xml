@@ -58,7 +58,7 @@
     <string name="dict_need_mic">Allow the microphone in the Klik app</string>
     <string name="dict_need_model">Download a speech model in Klik settings first</string>
     <string name="dict_failed">Something went wrong: %1$s</string>
-    <string name="dict_nano_unavailable">As spoken: download Gemma E2B in Klik settings for clean-up and translation</string>
+    <string name="dict_nano_unavailable">As spoken: download Gemma 4 E4B (Klik settings › Built-in AI) for translation and clean-up</string>
     <string name="dict_empty">Nothing was recognised</string>
     <string name="emoji_recent">Recent emoji</string>
     <string name="emoji_smileys">Smileys and emotions</string>
@@ -120,7 +120,7 @@
     <string name="voice_hybrid_hint">Gemma types instantly on the GPU, Whisper then replaces it with more accurate text.</string>
     <string name="fix_nothing">Nothing to fix here</string>
     <string name="fix_too_long">Too long: select the part to fix</string>
-    <string name="fix_need_gemma">Download Gemma E2B in Klik settings to fix text on the phone</string>
+    <string name="fix_need_gemma">Download Gemma 4 E4B (Klik settings › Built-in AI) to fix text on the phone</string>
     <string name="fix_title">Fixes</string>
     <string name="fix_working">Gemma is checking the text…</string>
     <string name="fix_no_changes">No mistakes found</string>
@@ -137,4 +137,9 @@
     <string name="fix_refining">Gemma is checking the meaning…</string>
     <string name="settings_screenshots">Screenshots in the clipboard</string>
     <string name="settings_screenshots_summary">New screenshots appear in the clipboard history and as the \"just copied\" chip. Needs access to photos.</string>
+    <string name="voice_replacements">Replacements</string>
+    <string name="voice_replacements_note">Names and words the recogniser can\'t know. One per line: heard = written. Whole words, any letter case.</string>
+    <string name="voice_replacements_label">Heard = written</string>
+    <string name="ai_gemma_summary">Translation (hold the mic), the ✦ fix and the optional tidy-up after dictation. Runs on the phone.</string>
+    <string name="ai_delete">Delete</string>
 </resources>

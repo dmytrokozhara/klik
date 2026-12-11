@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Key-press vibration. Klik's own code makes no network requests; ML Kit (built-in AI check) adds INTERNET. -->
+    <!-- Internet: only for app updates (GitHub), model downloads and the optional Gemini cloud. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Key-press vibration. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Dictation. The recording stays on the phone unless you run the cloud test. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

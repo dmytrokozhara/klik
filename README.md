@@ -30,8 +30,10 @@ Stock keyboards keep "fixing" what you type and get glitchy with every update. K
 | Clipboard: 3 pinned, Saved (named templates), 30 recent, images too | ✅ 0.2 |
 | "Just copied" chip: paste a copied image or text in one tap | ✅ 0.2 |
 | Emoji panel in Google's order: recent, categories, skin tones (long press) | ✅ 0.2 |
-| Voice input, offline: instant start, up to 10+ minutes, recognised while you speak (Whisper large-v3-turbo; Gemma 4 E2B/E4B or Gemini cloud as options) | ✅ 0.4 |
-| Tidy-up of dictated text on the phone with Gemini Nano 4 (Full/Fast), preview before inserting | ✅ 0.4 |
+| Voice input, offline: instant start, up to 10+ minutes, recognised while you speak (NVIDIA Parakeet TDT 0.6B v3, ~25× faster than real time on the phone; Gemini cloud as an option) | ✅ 0.1 |
+| Hold the mic to dictate in Ukrainian and get English (Gemma 4 E4B on the phone); optional tidy-up; "heard = written" replacements | ✅ 0.1 |
+| ✦ fix: offline dictionary check (Hunspell, Ukrainian dict_uk + English) with keyboard-aware candidates, then Gemma 4 E4B by meaning; shows the changes | ✅ 0.1 |
+| Screenshots in the clipboard history (optional) | ✅ 0.1 |
 | ✦ Fix text with Gemini or Claude, with preview | 🔜 |
 | Copied message → translation and reply options | 🔜 |
 | Save a note to your wiki / any webhook (title, date, source app) | 🔜 |

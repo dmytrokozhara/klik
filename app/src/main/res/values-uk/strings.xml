@@ -56,7 +56,7 @@
     <string name="dict_need_mic">Дозвольте мікрофон у застосунку Klik</string>
     <string name="dict_need_model">Спершу завантажте модель розпізнавання в налаштуваннях Klik</string>
     <string name="dict_failed">Не вдалося: %1$s</string>
-    <string name="dict_nano_unavailable">Як сказано: для правок і перекладу завантажте Gemma E2B у налаштуваннях Klik</string>
+    <string name="dict_nano_unavailable">Як сказано: для перекладу й правок завантажте Gemma 4 E4B (Налаштування Klik › Вбудований ШІ)</string>
     <string name="dict_empty">Нічого не розпізнано</string>
     <string name="emoji_recent">Нещодавні</string>
     <string name="emoji_smileys">Смайлики та емоції</string>
@@ -118,7 +118,7 @@
     <string name="voice_hybrid_hint">Gemma пише миттєво на відеочипі, Whisper потім замінює точнішим текстом.</string>
     <string name="fix_nothing">Тут нічого виправляти</string>
     <string name="fix_too_long">Задовго: виділіть шматок, який виправити</string>
-    <string name="fix_need_gemma">Щоб виправляти текст на телефоні, завантажте Gemma E2B у налаштуваннях Klik</string>
+    <string name="fix_need_gemma">Щоб виправляти текст на телефоні, завантажте Gemma 4 E4B (Налаштування Klik › Вбудований ШІ)</string>
     <string name="fix_title">Виправлення</string>
     <string name="fix_working">Gemma перевіряє текст…</string>
     <string name="fix_no_changes">Помилок не знайдено</string>
@@ -135,4 +135,9 @@
     <string name="fix_refining">Gemma перевіряє за змістом…</string>
     <string name="settings_screenshots">Скріншоти в буфері</string>
     <string name="settings_screenshots_summary">Нові скріншоти з\'являються в історії буфера і як «щойно скопійоване». Потрібен доступ до фото.</string>
+    <string name="voice_replacements">Заміни</string>
+    <string name="voice_replacements_note">Імена й слова, яких розпізнавач не знає. По одній на рядок: як чую = як писати. Цілі слова, будь-який регістр.</string>
+    <string name="voice_replacements_label">Як чую = як писати</string>
+    <string name="ai_gemma_summary">Переклад (утримання мікрофона), кнопка ✦ і причісування після диктування, якщо увімкнене. Працює на телефоні.</string>
+    <string name="ai_delete">Видалити</string>
 </resources>

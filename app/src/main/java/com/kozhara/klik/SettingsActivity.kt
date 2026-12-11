@@ -208,11 +208,7 @@ private fun openLanguageSettings(context: android.content.Context) {
 }
 
 private fun speechLabel(choice: SpeechChoice) = when (choice) {
-    SpeechChoice.HYBRID -> "Gemma E2B + Whisper · offline"
-    SpeechChoice.WHISPER -> "Whisper large-v3-turbo · offline"
     SpeechChoice.PARAKEET -> "Parakeet v3 (NVIDIA) · offline"
-    SpeechChoice.GEMMA_E2B -> "Gemma 4 E2B · offline"
-    SpeechChoice.GEMMA_E4B -> "Gemma 4 E4B · offline"
     SpeechChoice.GEMINI -> "Gemini · cloud"
 }
 
@@ -286,7 +282,6 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
     val keyMissing = stringResource(R.string.voice_key_missing)
     val keySaved = stringResource(R.string.voice_key_saved)
     val downloadLabel = stringResource(R.string.voice_download)
-    val hybridHint = stringResource(R.string.voice_hybrid_hint)
 
     SettingsPage(stringResource(R.string.voice_title), back) {
         if (!micAllowed) {
@@ -298,15 +293,14 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
         GroupLabel(stringResource(R.string.voice_engine))
         val engineRows: List<RowFn> = SpeechChoice.entries.map { choice ->
             val r: RowFn = { shape ->
-                val models = listOfNotNull(choice.model, choice.refiner)
+                val models = listOfNotNull(choice.model)
                 val missing = models.firstOrNull { statuses[it] == "not downloaded" || statuses[it] == "download failed" }
                 val status = if (models.isEmpty()) {
                     if (geminiKey.isBlank()) keyMissing else keySaved
                 } else {
                     val size = "${models.sumOf { it.sizeMb }} MB · "
                     val states = models.map { statuses[it] ?: "…" }.distinct()
-                    size + (states.singleOrNull() ?: models.joinToString(", ") { it.title + ": " + (statuses[it] ?: "…") }) +
-                        (if (choice == SpeechChoice.HYBRID) "\n" + hybridHint else "")
+                    size + (states.singleOrNull() ?: models.joinToString(", ") { it.title + ": " + (statuses[it] ?: "…") })
                 }
                 SettingsRow(
                     shape, speechLabel(choice),
@@ -325,19 +319,9 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
             r
         }
         Group(*engineRows.toTypedArray())
-        var whisperGpu by remember { mutableStateOf(prefs.whisperGpu) }
-        Group({ shape ->
-            SettingsRow(
-                shape, stringResource(R.string.voice_whisper_gpu),
-                subtitle = stringResource(R.string.voice_whisper_gpu_summary),
-                onClick = { whisperGpu = !whisperGpu; prefs.whisperGpu = whisperGpu },
-                trailing = { Switch(checked = whisperGpu, onCheckedChange = { whisperGpu = it; prefs.whisperGpu = it }) },
-            )
-        })
-
         GroupLabel(stringResource(R.string.voice_cleanup))
         val off = stringResource(R.string.voice_cleanup_off)
-        val cleanupRows: List<RowFn> = listOf("full" to "Gemma · offline", "off" to off)
+        val cleanupRows: List<RowFn> = listOf("full" to "Gemma 4 E4B · offline", "off" to off)
             .map { (key, label) ->
                 val r: RowFn = { shape ->
                     SettingsRow(
@@ -349,6 +333,22 @@ private fun VoiceScreen(refresh: Int, askMic: () -> Unit, back: () -> Unit) {
                 r
             }
         Group(*cleanupRows.toTypedArray())
+
+        GroupLabel(stringResource(R.string.voice_replacements))
+        var replacements by remember { mutableStateOf(prefs.replacements) }
+        Group({ shape ->
+            SettingsBlock(shape) {
+                Text(
+                    stringResource(R.string.voice_replacements_note),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                KlikTextField(
+                    value = replacements, onValueChange = { replacements = it; prefs.replacements = it },
+                    label = stringResource(R.string.voice_replacements_label), minLines = 3,
+                )
+            }
+        })
 
         GroupLabel("Gemini · cloud")
         Group(
@@ -465,30 +465,36 @@ private fun UpdateSection(alwaysShow: Boolean = false) {
     })
 }
 
-/** Which Gemma does the text work, and the Gemini Nano test (Nano itself can't work in a keyboard). */
+/** Gemma E4B: what it does, and downloading or removing it. */
 @Composable
 private fun AiScreen() {
     val context = LocalContext.current
-    val prefs = remember { Prefs(context) }
     val files = remember { ModelFiles(context) }
-    var model by remember { mutableStateOf(prefs.textModel) }
-    GroupLabel(stringResource(R.string.ai_text_model))
-    val rows: List<RowFn> = listOf(
-        Triple("e2b", SpeechModel.GEMMA_E2B, R.string.ai_text_e2b),
-        Triple("e4b", SpeechModel.GEMMA_E4B, R.string.ai_text_e4b),
-    ).map { (key, m, sub) ->
-        val r: RowFn = { shape ->
-            val ready = files.isReady(m)
+    val m = SpeechModel.GEMMA_E4B
+    var status by remember { mutableStateOf(files.status(m)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            status = files.status(m)
+            delay(1000)
+        }
+    }
+    Group(
+        { shape ->
             SettingsRow(
                 shape, m.title,
-                subtitle = stringResource(sub) + if (ready) "" else " · " + stringResource(R.string.ai_not_downloaded),
-                onClick = { model = key; prefs.textModel = key },
-                trailing = { RadioButton(selected = model == key, onClick = { model = key; prefs.textModel = key }) },
+                subtitle = stringResource(R.string.ai_gemma_summary) + "\n${m.sizeMb} MB · " + status,
+                trailing = {
+                    if (status == "not downloaded" || status == "download failed") {
+                        IconButton(onClick = { files.download(m); status = files.status(m) }) {
+                            Icon(painterResource(R.drawable.ic_download), stringResource(R.string.voice_download), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
+                        }
+                    } else if (status == "ready") {
+                        IconButton(onClick = { files.delete(m); status = files.status(m) }) {
+                            Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.ai_delete), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                },
             )
-        }
-        r
-    }
-    Group(*rows.toTypedArray())
-    GroupLabel(stringResource(R.string.ai_nano_test))
-    AiLabSection()
+        },
+    )
 }

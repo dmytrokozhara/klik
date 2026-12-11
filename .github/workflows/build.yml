@@ -31,12 +31,6 @@ jobs:
         run: |
           yes | sudo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" "cmake;3.22.1" > /dev/null
 
-      # C++ Vulkan headers for building Whisper's GPU (Vulkan) backend.
-      - name: Vulkan headers
-        run: |
-          git clone --depth 1 --branch v1.4.309 https://github.com/KhronosGroup/Vulkan-Headers "$RUNNER_TEMP/vulkan-headers"
-          echo "VULKAN_HEADERS=$RUNNER_TEMP/vulkan-headers" >> "$GITHUB_ENV"
-
       # Spelling dictionaries (Hunspell): Ukrainian from dict_uk, British and American English.
       - name: Dictionaries
         run: |
