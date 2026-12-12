@@ -15,6 +15,7 @@ No word suggestions. No autocorrect. No ads, no accounts, no Klik server.
 - **Light.** The big AI model is loaded only when you ask for it and let go a minute later; the rest of the time Klik uses about as much memory as any keyboard.
 - **Clipboard that remembers.** 3 pinned items, Saved items with names, the last 30 copies including pictures, and new screenshots if you allow it. What you just copied shows up as a one-tap chip. Anything an app marks as sensitive (passwords) is never stored.
 - **Emoji** in Google's order, with recents that stay put while you tap.
+- **Stickers.** 16 ironic Ukrainian stickers drawn like enamel pin badges; switch between emoji and stickers at the bottom of the emoji page. Sent as real stickers in WhatsApp, as pictures elsewhere.
 - **Looks like Android.** Material You colours, Google Sans, crisp Pixel haptics, light and dark.
 
 ## Languages
@@ -72,7 +73,7 @@ Builds up to 0.1.42 were signed with a public key; if you have one of those, uni
 
 ## Built with
 
-[NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC-BY-4.0) via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) · [OpenAI Whisper](https://github.com/openai/whisper) (MIT) via [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) · [Gemma 4](https://ai.google.dev/gemma) (Gemma Terms of Use) via [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) (Apache-2.0) · [Hunspell](https://github.com/hunspell/hunspell) (MPL-1.1/GPL-2.0/LGPL-2.1) with [dict_uk](https://github.com/brown-uk/dict_uk) and the [LibreOffice dictionaries](https://github.com/LibreOffice/dictionaries) (each under its own licence) · [Google ML Kit Translation](https://developers.google.com/ml-kit/language/translation) · [FrequencyWords](https://github.com/hermitdave/FrequencyWords) (CC-BY-SA-4.0) · [Material Symbols](https://fonts.google.com/icons) (Apache-2.0) · [Google emoji metadata](https://github.com/googlefonts/emoji-metadata) (Apache-2.0).
+[NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC-BY-4.0) via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) · [OpenAI Whisper](https://github.com/openai/whisper) (MIT) via [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT) · [Gemma 4](https://ai.google.dev/gemma) (Gemma Terms of Use) via [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM) (Apache-2.0) · [Hunspell](https://github.com/hunspell/hunspell) (MPL-1.1/GPL-2.0/LGPL-2.1) with [dict_uk](https://github.com/brown-uk/dict_uk) and the [LibreOffice dictionaries](https://github.com/LibreOffice/dictionaries) (each under its own licence) · [Google ML Kit Translation](https://developers.google.com/ml-kit/language/translation) · [FrequencyWords](https://github.com/hermitdave/FrequencyWords) (CC-BY-SA-4.0) · [Material Symbols](https://fonts.google.com/icons) (Apache-2.0) · [Google emoji metadata](https://github.com/googlefonts/emoji-metadata) (Apache-2.0) · sticker lettering in Montserrat, Caveat, Pangolin and Rubik Mono One (SIL OFL 1.1).
 
 Models are downloaded by the app from their publishers' pages and are not part of this repository.
 

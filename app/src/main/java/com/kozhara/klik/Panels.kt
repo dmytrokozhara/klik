@@ -443,23 +443,61 @@ fun EmojiPanel(state: KeyboardState, listener: KeyboardListener, modifier: Modif
         }
         // Lined up with the keyboard's bottom row: ABC covers "?123 , ☺" (the thumb returns to
         // where it opened the emoji), space sits where space is, ⌫ covers ". ↵".
-        val colors = MaterialTheme.colorScheme
-        Row(Modifier.fillMaxWidth().height(ROW_HEIGHT)) {
-            EmojiBarKey(Modifier.weight(3.5f), colors.surfaceContainerHigh, { listener.onToolbar(ToolbarAction.KEYBOARD) }) {
-                Text(state.letters.abcLabel, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
-            }
-            EmojiBarKey(Modifier.weight(6f), colors.surfaceContainerHighest, {
-                listener.onPress()
-                listener.onKey(Key(KeyType.SPACE), false)
-            }) {}
-            EmojiBarKey(Modifier.weight(2.5f), colors.surfaceContainerHigh, { listener.onToolbar(ToolbarAction.DELETE) }) {
-                Icon(painterResource(R.drawable.ic_backspace), stringResource(R.string.key_delete), tint = colors.onSurface, modifier = Modifier.size(24.dp))
-            }
-        }
+        EmojiBottomBar(state, listener)
     }
 }
 
 private const val RECENT_SHOWN = 16
+
+/**
+ * Bottom row of the emoji and sticker pages, lined up with the keyboard's bottom row: ABC where
+ * "?123 ," is, the emoji/sticker switch where ☺ is, then space and ⌫.
+ */
+@Composable
+private fun EmojiBottomBar(state: KeyboardState, listener: KeyboardListener) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().height(ROW_HEIGHT)) {
+        EmojiBarKey(Modifier.weight(2.5f), colors.surfaceContainerHigh, { listener.onToolbar(ToolbarAction.KEYBOARD) }) {
+            Text(state.letters.abcLabel, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
+        }
+        Row(
+            Modifier
+                .weight(3.5f)
+                .fillMaxHeight()
+                .padding(horizontal = 3.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(colors.surfaceContainerHigh)
+                .padding(3.dp),
+        ) {
+            listOf(false to R.drawable.ic_mood, true to R.drawable.ic_sticker).forEach { (stickers, icon) ->
+                val on = state.stickers == stickers
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (on) colors.secondaryContainer else Color.Transparent)
+                        .clickable { listener.onPress(); state.stickers = stickers },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(icon),
+                        stringResource(if (stickers) R.string.stickers else R.string.key_emoji),
+                        tint = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+        EmojiBarKey(Modifier.weight(3.5f), colors.surfaceContainerHighest, {
+            listener.onPress()
+            listener.onKey(Key(KeyType.SPACE), false)
+        }) {}
+        EmojiBarKey(Modifier.weight(2.5f), colors.surfaceContainerHigh, { listener.onToolbar(ToolbarAction.DELETE) }) {
+            Icon(painterResource(R.drawable.ic_backspace), stringResource(R.string.key_delete), tint = colors.onSurface, modifier = Modifier.size(24.dp))
+        }
+    }
+}
 
 @Composable
 private fun EmojiBarKey(modifier: Modifier, color: Color, onClick: () -> Unit, content: @Composable () -> Unit) {
@@ -507,59 +545,51 @@ private fun EmojiTitle(title: Int) {
     )
 }
 
-/** Category icons in place of the toolbar while the emoji panel is open. */
+/** Category icons in place of the toolbar while the emoji panel is open; a title on the sticker page. */
 @Composable
 fun RowScope.EmojiTabs(state: KeyboardState) {
+    if (state.stickers) {
+        Text(
+            stringResource(R.string.stickers),
+            fontSize = 16.sp, fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+        )
+        return
+    }
     val icons = listOf(R.drawable.ic_schedule) + EmojiData.ICONS
     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         icons.forEachIndexed { i, icon ->
-            val active = !state.stickers && state.emojiGroup == i
+            val active = state.emojiGroup == i
             Box(
                 Modifier
                     .weight(1f)
-                    .height(36.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(20.dp))
                     .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                    .clickable { state.stickers = false; state.emojiJump = i },
+                    .clickable { state.emojiJump = i },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painterResource(icon), null,
                     tint = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
-        }
-        // The sticker pack, last.
-        Box(
-            Modifier
-                .weight(1f)
-                .height(36.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(if (state.stickers) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                .clickable { state.stickers = true },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_sticker), stringResource(R.string.stickers),
-                tint = if (state.stickers) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
         }
     }
 }
 
-/** The sticker pack: four per row, tap to send. Same bottom row as the emoji panel. */
+/** The sticker pack: three per row across the panel, tap to send. Same bottom row as the emoji page. */
 @Composable
 fun StickerPanel(state: KeyboardState, listener: KeyboardListener, modifier: Modifier) {
     val context = LocalContext.current
     val stickers by produceState<List<Pair<String, androidx.compose.ui.graphics.ImageBitmap>>>(emptyList()) {
         value = withContext(Dispatchers.IO) { Stickers.load(context) }
     }
-    val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth()) {
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
+            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),
             modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp),
         ) {
             items(stickers.size) { i ->
@@ -567,28 +597,17 @@ fun StickerPanel(state: KeyboardState, listener: KeyboardListener, modifier: Mod
                 Box(
                     Modifier
                         .aspectRatio(1f)
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .padding(3.dp)
+                        .clip(RoundedCornerShape(16.dp))
                         .clickable { listener.onSticker(name) }
-                        .padding(4.dp),
+                        .padding(5.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     androidx.compose.foundation.Image(image, contentDescription = name, modifier = Modifier.fillMaxSize())
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().height(ROW_HEIGHT)) {
-            EmojiBarKey(Modifier.weight(3.5f), colors.surfaceContainerHigh, { listener.onToolbar(ToolbarAction.KEYBOARD) }) {
-                Text(state.letters.abcLabel, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
-            }
-            EmojiBarKey(Modifier.weight(6f), colors.surfaceContainerHighest, {
-                listener.onPress()
-                listener.onKey(Key(KeyType.SPACE), false)
-            }) {}
-            EmojiBarKey(Modifier.weight(2.5f), colors.surfaceContainerHigh, { listener.onToolbar(ToolbarAction.DELETE) }) {
-                Icon(painterResource(R.drawable.ic_backspace), stringResource(R.string.key_delete), tint = colors.onSurface, modifier = Modifier.size(24.dp))
-            }
-        }
+        EmojiBottomBar(state, listener)
     }
 }
 

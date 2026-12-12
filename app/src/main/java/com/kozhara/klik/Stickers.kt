@@ -15,6 +15,7 @@ import java.io.File
  */
 object Stickers {
     private const val DIR = "stickers"
+    private const val THUMB = 320
 
     fun names(context: Context): List<String> =
         context.assets.list(DIR).orEmpty().filter { it.endsWith(".webp") }.sorted()
@@ -22,8 +23,11 @@ object Stickers {
     /** Thumbnails for the panel. */
     fun load(context: Context): List<Pair<String, ImageBitmap>> = names(context).mapNotNull { n ->
         runCatching {
-            val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-            context.assets.open("$DIR/$n").use { BitmapFactory.decodeStream(it, null, opts) }!!.asImageBitmap()
+            // Three across the panel is ~120 dp; 320 px is sharp on a Pixel and keeps memory small.
+            val full = context.assets.open("$DIR/$n").use { BitmapFactory.decodeStream(it) }!!
+            val thumb = android.graphics.Bitmap.createScaledBitmap(full, THUMB, THUMB, true)
+            if (thumb !== full) full.recycle()
+            thumb.asImageBitmap()
         }.getOrNull()?.let { n to it }
     }
 
