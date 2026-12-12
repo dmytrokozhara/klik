@@ -172,4 +172,5 @@
     <string name="backup_password_again">Again</string>
     <string name="backup_password_note">The copy is encrypted with it. It stays on this phone for the weekly copy; to restore, you type it. If it\'s forgotten, the copy can\'t be opened by anyone.</string>
     <string name="backup_wrong_password">Wrong password</string>
+    <string name="stickers">Stickers</string>
 </resources>

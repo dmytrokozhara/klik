@@ -113,7 +113,8 @@ fun Keyboard(state: KeyboardState, store: ClipStore, listener: KeyboardListener)
             Panel.KEYS -> KeyRows(state, listener)
             Panel.CLIPBOARD -> ClipboardPanel(state, store, listener, Modifier.height(PANEL_HEIGHT))
             Panel.SAVED -> SavedPanel(state, store, listener, Modifier.height(PANEL_HEIGHT))
-            Panel.EMOJI -> EmojiPanel(state, listener, Modifier.height(PANEL_HEIGHT + ROW_HEIGHT / 2))
+            Panel.EMOJI -> if (state.stickers) StickerPanel(state, listener, Modifier.height(PANEL_HEIGHT + ROW_HEIGHT / 2))
+            else EmojiPanel(state, listener, Modifier.height(PANEL_HEIGHT + ROW_HEIGHT / 2))
             Panel.FIX -> FixPanel(state, Modifier.height(PANEL_HEIGHT))
         }
         // Android draws its own bar here: hide keyboard on the left, language on the right.

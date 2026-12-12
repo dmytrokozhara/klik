@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -512,14 +513,14 @@ fun RowScope.EmojiTabs(state: KeyboardState) {
     val icons = listOf(R.drawable.ic_schedule) + EmojiData.ICONS
     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
         icons.forEachIndexed { i, icon ->
-            val active = state.emojiGroup == i
+            val active = !state.stickers && state.emojiGroup == i
             Box(
                 Modifier
                     .weight(1f)
                     .height(36.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                    .clickable { state.emojiJump = i },
+                    .clickable { state.stickers = false; state.emojiJump = i },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -527,6 +528,65 @@ fun RowScope.EmojiTabs(state: KeyboardState) {
                     tint = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
+            }
+        }
+        // The sticker pack, last.
+        Box(
+            Modifier
+                .weight(1f)
+                .height(36.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(if (state.stickers) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                .clickable { state.stickers = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_sticker), stringResource(R.string.stickers),
+                tint = if (state.stickers) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/** The sticker pack: four per row, tap to send. Same bottom row as the emoji panel. */
+@Composable
+fun StickerPanel(state: KeyboardState, listener: KeyboardListener, modifier: Modifier) {
+    val context = LocalContext.current
+    val stickers by produceState<List<Pair<String, androidx.compose.ui.graphics.ImageBitmap>>>(emptyList()) {
+        value = withContext(Dispatchers.IO) { Stickers.load(context) }
+    }
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth()) {
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp),
+        ) {
+            items(stickers.size) { i ->
+                val (name, image) = stickers[i]
+                Box(
+                    Modifier
+                        .aspectRatio(1f)
+                        .padding(4.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { listener.onSticker(name) }
+                        .padding(4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.foundation.Image(image, contentDescription = name, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().height(ROW_HEIGHT)) {
+            EmojiBarKey(Modifier.weight(3.5f), colors.surfaceContainerHigh, { listener.onToolbar(ToolbarAction.KEYBOARD) }) {
+                Text(state.letters.abcLabel, fontSize = 18.sp, fontWeight = FontWeight.Medium, color = colors.onSurface)
+            }
+            EmojiBarKey(Modifier.weight(6f), colors.surfaceContainerHighest, {
+                listener.onPress()
+                listener.onKey(Key(KeyType.SPACE), false)
+            }) {}
+            EmojiBarKey(Modifier.weight(2.5f), colors.surfaceContainerHigh, { listener.onToolbar(ToolbarAction.DELETE) }) {
+                Icon(painterResource(R.drawable.ic_backspace), stringResource(R.string.key_delete), tint = colors.onSurface, modifier = Modifier.size(24.dp))
             }
         }
     }

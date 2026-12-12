@@ -517,6 +517,22 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         if (paste(clip)) state.freshClip = null
     }
 
+    override fun onSticker(name: String) {
+        haptics.tap()
+        val ic = currentInputConnection ?: return
+        val mime = Stickers.mimeFor(currentInputEditorInfo)
+        if (mime == null) {
+            state.message = getString(R.string.clip_image_not_supported)
+            return
+        }
+        val file = Stickers.file(this, name, mime)
+        val uri = FileProvider.getUriForFile(this, "$packageName.clips", file)
+        val content = InputContentInfo(uri, ClipDescription(getString(R.string.stickers), arrayOf(mime)))
+        if (!ic.commitContent(content, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)) {
+            state.message = getString(R.string.clip_image_not_supported)
+        }
+    }
+
     override fun onEmoji(emoji: String) {
         haptics.tap()
         currentInputConnection?.commitText(emoji, 1)

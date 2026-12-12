@@ -170,4 +170,5 @@
     <string name="backup_password_again">Ще раз</string>
     <string name="backup_password_note">Ним шифрується копія. Для щотижневої копії він зберігається на цьому телефоні; для відновлення його треба ввести. Забутий пароль — копію не відкрити нікому.</string>
     <string name="backup_wrong_password">Неправильний пароль</string>
+    <string name="stickers">Стікери</string>
 </resources>

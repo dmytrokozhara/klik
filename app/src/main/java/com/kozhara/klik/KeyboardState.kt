@@ -59,6 +59,7 @@ interface KeyboardListener {
     fun onFreshTap()
 
     fun onEmoji(emoji: String)
+    fun onSticker(name: String)
 
     fun onDictation(action: DictationAction)
 }
@@ -83,6 +84,8 @@ class KeyboardState(
     /** Emoji panel: category to scroll to (set by the tabs), and the one currently in view. */
     var emojiJump by mutableStateOf<Int?>(null)
     var emojiGroup by mutableIntStateOf(0)
+    /** The emoji panel shows the sticker pack instead of emoji. */
+    var stickers by mutableStateOf(false)
 
     /** Clipboard item whose actions are shown in the toolbar. */
     var selectedClip by mutableStateOf<Long?>(null)
