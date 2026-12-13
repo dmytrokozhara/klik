@@ -191,8 +191,8 @@ fun RowScope.StickerTabs(state: KeyboardState, listener: KeyboardListener) {
             }
         }
         order.forEach { id ->
-            key(id) {
-                val pack = byId[id] ?: return@key
+            val pack = byId[id]
+            if (pack != null) key(id) {
                 val lifted = dragging == id
                 StickerTab(
                     active = state.stickerGroup == id,
