@@ -173,4 +173,27 @@
     <string name="backup_password_note">The copy is encrypted with it. It stays on this phone for the weekly copy; to restore, you type it. If it\'s forgotten, the copy can\'t be opened by anyone.</string>
     <string name="backup_wrong_password">Wrong password</string>
     <string name="stickers">Stickers</string>
+    <string name="stickers_recent">Recent</string>
+    <string name="stickers_empty">No sticker packs to show</string>
+    <string name="stickers_add_pack">Sticker packs</string>
+    <string name="stickers_hint">In the keyboard, hold a pack’s tab and drag it left or right to change the order. Or use the arrows here.</string>
+    <string name="stickers_new_pack">New pack from pictures</string>
+    <string name="stickers_new_pack_summary">Photos, PNG, screenshots: each picture becomes a sticker</string>
+    <string name="stickers_builtin">From Klik</string>
+    <string name="stickers_own">My stickers</string>
+    <string name="stickers_hidden">hidden</string>
+    <string name="stickers_count">%d stickers</string>
+    <string name="stickers_add_pictures">Add pictures</string>
+    <string name="stickers_add_pictures_summary">Each picture becomes a sticker</string>
+    <string name="stickers_adding">Adding…</string>
+    <string name="stickers_added">Added: %d</string>
+    <string name="stickers_delete_pack">Delete pack</string>
+    <string name="stickers_delete_pack_confirm">Delete the pack “%s” and all its stickers?</string>
+    <string name="stickers_delete_sticker">Delete this sticker?</string>
+    <string name="stickers_show">Show in the keyboard</string>
+    <string name="stickers_pack_empty">No stickers yet. Add pictures.</string>
+    <string name="stickers_tap_to_delete">Tap a sticker to delete it.</string>
+    <string name="stickers_pack_name">Pack name</string>
+    <string name="stickers_settings_summary">Packs, their order, your own stickers</string>
+    <string name="stickers_rename">Rename</string>
 </resources>

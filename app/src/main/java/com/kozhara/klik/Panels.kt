@@ -454,7 +454,7 @@ private const val RECENT_SHOWN = 16
  * "?123 ," is, the emoji/sticker switch where ☺ is, then space and ⌫.
  */
 @Composable
-private fun EmojiBottomBar(state: KeyboardState, listener: KeyboardListener) {
+internal fun EmojiBottomBar(state: KeyboardState, listener: KeyboardListener) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().height(ROW_HEIGHT)) {
         EmojiBarKey(Modifier.weight(2.5f), colors.surfaceContainerHigh, { listener.onToolbar(ToolbarAction.KEYBOARD) }) {
@@ -547,14 +547,9 @@ private fun EmojiTitle(title: Int) {
 
 /** Category icons in place of the toolbar while the emoji panel is open; a title on the sticker page. */
 @Composable
-fun RowScope.EmojiTabs(state: KeyboardState) {
+fun RowScope.EmojiTabs(state: KeyboardState, listener: KeyboardListener) {
     if (state.stickers) {
-        Text(
-            stringResource(R.string.stickers),
-            fontSize = 16.sp, fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f).padding(start = 8.dp),
-        )
+        StickerTabs(state, listener)
         return
     }
     val icons = listOf(R.drawable.ic_schedule) + EmojiData.ICONS
@@ -580,36 +575,6 @@ fun RowScope.EmojiTabs(state: KeyboardState) {
     }
 }
 
-/** The sticker pack: three per row across the panel, tap to send. Same bottom row as the emoji page. */
-@Composable
-fun StickerPanel(state: KeyboardState, listener: KeyboardListener, modifier: Modifier) {
-    val context = LocalContext.current
-    val stickers by produceState<List<Pair<String, androidx.compose.ui.graphics.ImageBitmap>>>(emptyList()) {
-        value = withContext(Dispatchers.IO) { Stickers.load(context) }
-    }
-    Column(modifier.fillMaxWidth()) {
-        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 6.dp),
-        ) {
-            items(stickers.size) { i ->
-                val (name, image) = stickers[i]
-                Box(
-                    Modifier
-                        .aspectRatio(1f)
-                        .padding(3.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { listener.onSticker(name) }
-                        .padding(5.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    androidx.compose.foundation.Image(image, contentDescription = name, modifier = Modifier.fillMaxSize())
-                }
-            }
-        }
-        EmojiBottomBar(state, listener)
-    }
-}
 
 
 /** ✦ fix: the text with what Gemma changed marked: added in colour, removed struck through. */

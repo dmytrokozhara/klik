@@ -57,6 +57,7 @@ class SettingsActivity : ComponentActivity() {
         setContent {
             KlikTheme {
                 SettingsApp(
+                    start = if (intent.getStringExtra(EXTRA_SCREEN) == SCREEN_STICKERS) Screen.STICKERS else Screen.MAIN,
                     refresh = refresh,
                     isEnabled = ::isEnabled,
                     isSelected = ::isSelected,
@@ -95,22 +96,25 @@ class SettingsActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_ASK_MIC = "ask_mic"
+        const val EXTRA_SCREEN = "screen"
+        const val SCREEN_STICKERS = "stickers"
     }
 }
 
-private enum class Screen { MAIN, PREFERENCES, VOICE, AI, ABOUT }
+private enum class Screen { MAIN, PREFERENCES, VOICE, AI, ABOUT, STICKERS }
 
 private typealias RowFn = @Composable (Shape) -> Unit
 
 @Composable
 private fun SettingsApp(
+    start: Screen,
     refresh: Int,
     isEnabled: () -> Boolean,
     isSelected: () -> Boolean,
     askMic: () -> Unit,
     close: () -> Unit,
 ) {
-    var screen by rememberSaveable { mutableStateOf(Screen.MAIN) }
+    var screen by rememberSaveable { mutableStateOf(start) }
     BackHandler(enabled = screen != Screen.MAIN) { screen = Screen.MAIN }
     val back = { screen = Screen.MAIN }
     when (screen) {
@@ -119,6 +123,7 @@ private fun SettingsApp(
         Screen.VOICE -> VoiceScreen(refresh, askMic, back)
         Screen.AI -> SettingsPage(stringResource(R.string.settings_ai), back) { AiScreen() }
         Screen.ABOUT -> AboutScreen(back)
+        Screen.STICKERS -> StickersScreen(back)
     }
 }
 
@@ -172,6 +177,13 @@ private fun MainScreen(
                 SettingsRow(
                     shape, stringResource(R.string.settings_preferences), icon = R.drawable.ic_tune,
                     onClick = { open(Screen.PREFERENCES) },
+                )
+            },
+            { shape ->
+                SettingsRow(
+                    shape, stringResource(R.string.stickers), icon = R.drawable.ic_sticker,
+                    subtitle = stringResource(R.string.stickers_settings_summary),
+                    onClick = { open(Screen.STICKERS) },
                 )
             },
         )

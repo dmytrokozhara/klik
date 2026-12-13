@@ -171,4 +171,27 @@
     <string name="backup_password_note">Ним шифрується копія. Для щотижневої копії він зберігається на цьому телефоні; для відновлення його треба ввести. Забутий пароль — копію не відкрити нікому.</string>
     <string name="backup_wrong_password">Неправильний пароль</string>
     <string name="stickers">Стікери</string>
+    <string name="stickers_recent">Недавні</string>
+    <string name="stickers_empty">Немає стікерпаків для показу</string>
+    <string name="stickers_add_pack">Стікерпаки</string>
+    <string name="stickers_hint">Щоб змінити порядок, у клавіатурі утримай вкладку паку й потягни вліво чи вправо. Або стрілками тут.</string>
+    <string name="stickers_new_pack">Новий пак з картинок</string>
+    <string name="stickers_new_pack_summary">Фото, PNG, скріншоти: кожна картинка стане стікером</string>
+    <string name="stickers_builtin">Від Klik</string>
+    <string name="stickers_own">Мої стікери</string>
+    <string name="stickers_hidden">сховано</string>
+    <string name="stickers_count">Стікерів: %d</string>
+    <string name="stickers_add_pictures">Додати картинки</string>
+    <string name="stickers_add_pictures_summary">Кожна картинка стане стікером</string>
+    <string name="stickers_adding">Додаю…</string>
+    <string name="stickers_added">Додано: %d</string>
+    <string name="stickers_delete_pack">Видалити пак</string>
+    <string name="stickers_delete_pack_confirm">Видалити пак «%s» з усіма стікерами?</string>
+    <string name="stickers_delete_sticker">Видалити цей стікер?</string>
+    <string name="stickers_show">Показувати в клавіатурі</string>
+    <string name="stickers_pack_empty">Поки порожньо. Додай картинки.</string>
+    <string name="stickers_tap_to_delete">Тапни стікер, щоб видалити.</string>
+    <string name="stickers_pack_name">Назва паку</string>
+    <string name="stickers_settings_summary">Паки, їх порядок, свої стікери</string>
+    <string name="stickers_rename">Перейменувати</string>
 </resources>

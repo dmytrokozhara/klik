@@ -288,6 +288,11 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             ToolbarAction.SETTINGS -> startActivity(
                 Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
+            ToolbarAction.STICKER_PACKS -> startActivity(
+                Intent(this, SettingsActivity::class.java)
+                    .putExtra(SettingsActivity.EXTRA_SCREEN, SettingsActivity.SCREEN_STICKERS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            )
             ToolbarAction.HIDE -> requestHideSelf(0)
             ToolbarAction.CLIPBOARD -> {
                 state.selectedClip = null
@@ -517,7 +522,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         if (paste(clip)) state.freshClip = null
     }
 
-    override fun onSticker(name: String) {
+    override fun onSticker(ref: String) {
         haptics.tap()
         val ic = currentInputConnection ?: return
         val mime = Stickers.mimeFor(currentInputEditorInfo)
@@ -525,10 +530,12 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             state.message = getString(R.string.clip_image_not_supported)
             return
         }
-        val file = Stickers.file(this, name, mime)
+        val file = Stickers.file(this, ref, mime)
         val uri = FileProvider.getUriForFile(this, "$packageName.clips", file)
         val content = InputContentInfo(uri, ClipDescription(getString(R.string.stickers), arrayOf(mime)))
-        if (!ic.commitContent(content, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)) {
+        if (ic.commitContent(content, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)) {
+            Stickers.addRecent(this, ref)
+        } else {
             state.message = getString(R.string.clip_image_not_supported)
         }
     }

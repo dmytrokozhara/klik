@@ -12,7 +12,7 @@ enum class Shift { OFF, ONCE, LOCK }
 /** What the Enter key does in the current field, which decides its icon. */
 enum class EnterKind { RETURN, SEND, SEARCH, GO, DONE }
 
-enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD, SAVED, BACK, DELETE, FIX_ACCEPT, FIX_CLOSE, FIX_DEEP, FIX_TRANSLATE }
+enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD, SAVED, BACK, DELETE, FIX_ACCEPT, FIX_CLOSE, FIX_DEEP, FIX_TRANSLATE, STICKER_PACKS }
 
 /** What fills the area under the toolbar. */
 enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI, FIX }
@@ -59,7 +59,8 @@ interface KeyboardListener {
     fun onFreshTap()
 
     fun onEmoji(emoji: String)
-    fun onSticker(name: String)
+    /** A sticker by reference, "pack/file". */
+    fun onSticker(ref: String)
 
     fun onDictation(action: DictationAction)
 }
@@ -86,6 +87,11 @@ class KeyboardState(
     var emojiGroup by mutableIntStateOf(0)
     /** The emoji panel shows the sticker pack instead of emoji. */
     var stickers by mutableStateOf(false)
+    /** Sticker page: visible packs and recent stickers (loaded by the page), the section to jump to and the one in view. */
+    var stickerPacks by mutableStateOf<List<StickerPack>>(emptyList())
+    var stickerRecent by mutableStateOf<List<String>>(emptyList())
+    var stickerJump by mutableStateOf<String?>(null)
+    var stickerGroup by mutableStateOf<String?>(null)
 
     /** Clipboard item whose actions are shown in the toolbar. */
     var selectedClip by mutableStateOf<Long?>(null)

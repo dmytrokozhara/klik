@@ -169,7 +169,7 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
             selected != null -> ClipActionBar(selected, listener)
             d.phase != DictationPhase.IDLE && !d.pressing -> DictationBar(d, listener)
             state.panel == Panel.FIX -> FixBar(state, listener)
-            state.panel == Panel.EMOJI -> EmojiTabs(state)
+            state.panel == Panel.EMOJI -> EmojiTabs(state, listener)
             state.panel == Panel.SAVED -> {
                 ToolbarButton(R.drawable.ic_arrow_back, R.string.toolbar_back) { listener.onToolbar(ToolbarAction.BACK) }
                 Text(stringResource(R.string.saved_title), color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
