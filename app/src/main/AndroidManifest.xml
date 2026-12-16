@@ -12,6 +12,11 @@
     <!-- Update Klik from its GitHub releases (Android still asks you to confirm every install). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Lets the toolbar find the Claude app to open it (Android hides other apps otherwise). -->
+    <queries>
+        <package android:name="com.anthropic.claude" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

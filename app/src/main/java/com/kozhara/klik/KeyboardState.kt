@@ -12,7 +12,10 @@ enum class Shift { OFF, ONCE, LOCK }
 /** What the Enter key does in the current field, which decides its icon. */
 enum class EnterKind { RETURN, SEND, SEARCH, GO, DONE }
 
-enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD, SAVED, BACK, DELETE, FIX_ACCEPT, FIX_CLOSE, FIX_DEEP, FIX_TRANSLATE, STICKER_PACKS }
+enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD, SAVED, BACK, DELETE, FIX_ACCEPT, FIX_CLOSE, FIX_DEEP, FIX_TRANSLATE, STICKER_PACKS, CLAUDE }
+
+/** The Claude app, opened by the toolbar button when it is installed. */
+const val CLAUDE_PACKAGE = "com.anthropic.claude"
 
 /** What fills the area under the toolbar. */
 enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI, FIX }

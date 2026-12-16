@@ -321,6 +321,11 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             ToolbarAction.FIX_CLOSE -> closeFix()
             ToolbarAction.FIX_DEEP -> deepFix()
             ToolbarAction.FIX_TRANSLATE -> startTranslateText()
+            // Like tapping its icon on the home screen: brings the running app back as it was,
+            // on the chat you left, instead of starting a new one.
+            ToolbarAction.CLAUDE -> packageManager.getLaunchIntentForPackage(CLAUDE_PACKAGE)
+                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                ?.let { startActivity(it) }
             ToolbarAction.NOTE ->
                 state.message = getString(R.string.toolbar_coming_soon)
         }
