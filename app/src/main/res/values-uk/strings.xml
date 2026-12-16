@@ -20,6 +20,7 @@
     <string name="toolbar_clipboard">Буфер обміну</string>
     <string name="toolbar_note">Зберегти нотатку</string>
     <string name="toolbar_settings">Налаштування</string>
+    <string name="toolbar_claude">Відкрити Claude</string>
     <string name="toolbar_hide">Сховати клавіатуру</string>
     <string name="toolbar_coming_soon">Буде в наступній версії</string>
 

@@ -26,7 +26,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Typeface
+import android.graphics.drawable.AdaptiveIconDrawable
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -201,6 +209,12 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
                 }
                 // Right, under the thumb: from least to most used.
                 // The 📝 note-to-wiki button comes back when it is built (ToolbarAction.NOTE).
+                // Jump back into the Claude app, with Claude's own icon; only on phones that have it.
+                val context = LocalContext.current
+                val claudeIcon = remember { loadAppIcon(context, CLAUDE_PACKAGE) }
+                if (claudeIcon != null) {
+                    AppIconButton(claudeIcon, R.string.toolbar_claude) { listener.onToolbar(ToolbarAction.CLAUDE) }
+                }
                 ToolbarButton(
                     R.drawable.ic_content_paste, R.string.toolbar_clipboard,
                     active = state.panel == Panel.CLIPBOARD,
@@ -465,6 +479,48 @@ private fun DictationStrip(d: DictationState, listener: KeyboardListener) {
                 Text(stringResource(undo.label), fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
             }
         }
+    }
+}
+
+/** An installed app's icon: its single-colour (themed) layer when it has one, else the full icon. */
+internal class AppIcon(val bitmap: ImageBitmap, val monochrome: Boolean)
+
+internal fun loadAppIcon(context: Context, pkg: String): AppIcon? {
+    val pm = context.packageManager
+    if (pm.getLaunchIntentForPackage(pkg) == null) return null
+    val icon = runCatching { pm.getApplicationIcon(pkg) }.getOrNull() ?: return null
+    val mono = (icon as? AdaptiveIconDrawable)?.monochrome
+    val px = 96
+    val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    if (mono != null) {
+        // The themed layer is drawn on a 108-unit canvas with the mark in the middle 72; crop to that.
+        val pad = px / 4
+        mono.setBounds(-pad, -pad, px + pad, px + pad)
+        mono.draw(canvas)
+    } else {
+        icon.setBounds(0, 0, px, px)
+        icon.draw(canvas)
+    }
+    return AppIcon(bitmap.asImageBitmap(), mono != null)
+}
+
+@Composable
+internal fun AppIconButton(icon: AppIcon, description: Int, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(TOOLBAR_HEIGHT)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            bitmap = icon.bitmap,
+            contentDescription = stringResource(description),
+            // Tinted like the other toolbar icons when the app ships a single-colour layer.
+            colorFilter = if (icon.monochrome) ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant) else null,
+            modifier = Modifier.size(if (icon.monochrome) 24.dp else 22.dp),
+        )
     }
 }
 
