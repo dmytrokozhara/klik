@@ -725,7 +725,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
                 return false
             }
             DictationProblem.MODEL_MISSING, DictationProblem.CLOUD_KEY_MISSING -> {
-                Diagnostics.note(this, "dictation: ${dictation.problem()} (${speechModel(prefs)?.title ?: "cloud"})")
+                Diagnostics.note(this, "dictation: ${dictation.problem()} (${Dictation.speechModel(prefs)?.title ?: "cloud"})")
                 state.message = getString(R.string.dict_need_model)
                 startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return false
