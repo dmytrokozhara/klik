@@ -15,6 +15,7 @@ No word suggestions. No autocorrect. No ads, no accounts, no Klik server.
 - **Light.** The big AI model is loaded only when you ask for it and let go a minute later; the rest of the time Klik uses about as much memory as any keyboard.
 - **Clipboard that remembers.** 3 pinned items, Saved items with names, the last 30 copies including pictures, and new screenshots if you allow it. What you just copied shows up as a one-tap chip. Anything an app marks as sensitive (passwords) is never stored.
 - **Emoji** in Google's order, with recents that stay put while you tap.
+- **Reply in WhatsApp.** Copy a message and tap **Reply** on its chip: say or type what you want to answer (or tap Agree, Decline, Ask back, Thank), and Gemma writes the reply in the chat's language, on the phone. You see it translated back into your language, can make it shorter, warmer or more formal, and insert it yourself. Nothing is sent by Klik.
 - **Stickers.** Switch between emoji and stickers at the bottom of the emoji page. Packs have their own tabs: hold one and drag it to reorder. Make your own packs from pictures on the phone. Comes with 16 ironic Ukrainian stickers drawn like enamel pin badges. Sent as real stickers in WhatsApp, as pictures elsewhere.
 - **Looks like Android.** Material You colours, Google Sans, crisp Pixel haptics, light and dark.
 

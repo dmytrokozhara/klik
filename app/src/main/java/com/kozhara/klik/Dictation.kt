@@ -99,6 +99,24 @@ class Dictation(
     /** Exactly what this session committed into the field, so it can be found and replaced. */
     private val inserted = StringBuilder()
 
+    /**
+     * Set while the person says what to reply (see [startIntent]): nothing goes into the field,
+     * the words go to [DictationState.preview] and, at the end, to this.
+     */
+    private var intentSink: ((String) -> Unit)? = null
+
+    /**
+     * Listens for what to reply: stops by itself after ~2 s of quiet once something was said
+     * (or on [finish]), then hands the words to [onDone] ("" if nothing was heard).
+     */
+    fun startIntent(onDone: (String) -> Unit) {
+        if (isBusy) return
+        intentSink = onDone
+        start()
+    }
+
+    private val inIntent get() = intentSink != null
+
     val isBusy: Boolean get() = ui.phase != DictationPhase.IDLE
 
     fun problem(): DictationProblem? {
@@ -131,6 +149,7 @@ class Dictation(
                 throw e
             } catch (e: Throwable) {
                 if (recorder.isRecording) recorder.stop()
+                intentSink?.let { sink -> intentSink = null; sink("") }
                 input()?.finishComposingText()
                 ui.status = context.getString(R.string.dict_failed, e.message ?: e.javaClass.simpleName)
                 ui.phase = DictationPhase.IDLE
@@ -154,6 +173,7 @@ class Dictation(
 
     /** Stop and remove whatever this dictation typed. */
     fun cancel() {
+        intentSink = null
         session?.cancel()
         if (recorder.isRecording) recorder.stop()
         input()?.let { ic ->
@@ -204,10 +224,18 @@ class Dictation(
         var segStart = 0
         var lastInterim = 0L
 
+        var spoke = false
+        var lastLoud = System.currentTimeMillis()
         val meter = launch {
             while (isActive) {
                 ui.seconds = recorder.seconds
                 ui.levels = ui.levels.drop(1) + recorder.level
+                if (inIntent) {
+                    // Saying what to reply is short: stop after a pause, or at a minute.
+                    val now = System.currentTimeMillis()
+                    if (recorder.level > LOUD) { spoke = true; lastLoud = now }
+                    if ((spoke && now - lastLoud > INTENT_PAUSE_MS) || recorder.seconds > 60) signal.complete(Unit)
+                }
                 if (!loading.isCompleted) ui.status = context.getString(R.string.dict_loading_model)
                 else if (ui.status == context.getString(R.string.dict_loading_model)) ui.status = ""
                 delay(80)
@@ -251,7 +279,13 @@ class Dictation(
         input()?.finishComposingText()
 
         val finals = pieces.map { it.text }.filter { it.isNotBlank() }
-        if (ui.translate) finishTranslate(finals) else finishPlain(finals)
+        val sink = intentSink
+        intentSink = null
+        when {
+            sink != null -> sink(finals.joinToString(" ").trim())
+            ui.translate -> finishTranslate(finals)
+            else -> finishPlain(finals)
+        }
         ui.preview = ""
         if (ui.status in listOf(R.string.dict_finishing, R.string.dict_cleaning, R.string.dict_translating)
                 .map { context.getString(it) }
@@ -265,7 +299,7 @@ class Dictation(
     private fun showInterim(pieces: List<Piece>, raw: String) {
         val text = Replacements.apply(prefs.replacements, raw)
         draft = text
-        if (ui.translate) {
+        if (ui.translate || inIntent) {
             ui.preview = (committedText(pieces) + text).trim()
         } else {
             input()?.setComposingText(text, 1)
@@ -277,10 +311,10 @@ class Dictation(
         pieces += Piece(from, to, t)
         draft = ""
         if (t.isEmpty()) {
-            if (!ui.translate) input()?.setComposingText("", 1)
+            if (!ui.translate && !inIntent) input()?.setComposingText("", 1)
             return
         }
-        if (ui.translate) {
+        if (ui.translate || inIntent) {
             ui.preview = committedText(pieces).trim()
         } else {
             val piece = "$t "
@@ -429,6 +463,10 @@ class Dictation(
             val lang = Languages.of(prefs.speakLanguage) ?: Languages.default()
             return if (lang.parakeet) SpeechModel.PARAKEET else SpeechModel.WHISPER_TURBO
         }
+
+        /** Saying what to reply: a level above this is speech; this much quiet after it ends it. */
+        private const val LOUD = 0.05f
+        private const val INTENT_PAUSE_MS = 2000L
 
         /** A stretch longer than this is cut at a pause and committed. */
         private const val FINAL_AFTER_SEC = 12.0

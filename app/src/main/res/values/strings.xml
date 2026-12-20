@@ -197,4 +197,27 @@
     <string name="stickers_pack_name">Pack name</string>
     <string name="stickers_settings_summary">Packs, their order, your own stickers</string>
     <string name="stickers_rename">Rename</string>
+    <string name="reply_action">Reply</string>
+    <string name="reply_title">Reply</string>
+    <string name="reply_offline">offline</string>
+    <string name="reply_speak">Say what to reply</string>
+    <string name="reply_agree">Agree</string>
+    <string name="reply_decline">Decline</string>
+    <string name="reply_ask">Ask back</string>
+    <string name="reply_thank">Thank</string>
+    <string name="reply_type">Type it</string>
+    <string name="reply_typing_hint">What to reply</string>
+    <string name="reply_done">Done</string>
+    <string name="reply_listening">Listening…</string>
+    <string name="reply_writing">Writing the reply…</string>
+    <string name="reply_tone">Tone</string>
+    <string name="reply_shorter">Shorter</string>
+    <string name="reply_warmer">Warmer</string>
+    <string name="reply_formal">Formal</string>
+    <string name="reply_resay">Say it again</string>
+    <string name="reply_insert">Insert</string>
+    <string name="reply_no_model">Replies need Gemma: download it in Settings → AI</string>
+    <string name="reply_heard_nothing">Didn’t hear anything. Try again</string>
+    <string name="reply_failed">Didn’t work: %s</string>
+    <string name="reply_type_first">Type what to reply first</string>
 </resources>

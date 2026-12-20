@@ -124,6 +124,7 @@ fun Keyboard(state: KeyboardState, store: ClipStore, listener: KeyboardListener)
             Panel.EMOJI -> if (state.stickers) StickerPanel(state, listener, Modifier.height(PANEL_HEIGHT + ROW_HEIGHT / 2))
             else EmojiPanel(state, listener, Modifier.height(PANEL_HEIGHT + ROW_HEIGHT / 2))
             Panel.FIX -> FixPanel(state, Modifier.height(PANEL_HEIGHT))
+            Panel.REPLY -> state.reply?.let { ReplyPanel(it, state.dictation, listener, Modifier.height(PANEL_HEIGHT)) }
         }
         // Android draws its own bar here: hide keyboard on the left, language on the right.
         // The reported inset only covers the gesture handle, so keep the bar's full height free.
@@ -175,6 +176,7 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
         when {
             editing != null -> RenameBar(state, listener)
             selected != null -> ClipActionBar(selected, listener)
+            state.reply != null -> ReplyBar(state.reply!!, listener)
             d.phase != DictationPhase.IDLE && !d.pressing -> DictationBar(d, listener)
             state.panel == Panel.FIX -> FixBar(state, listener)
             state.panel == Panel.EMOJI -> EmojiTabs(state, listener)
@@ -188,8 +190,14 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
                 // Left (hardest to reach): the occasional "paste what you just copied", else settings.
                 val fresh = store.find(state.freshClip)
                 val code = state.freshCode
+                // In WhatsApp a copied message can be answered (it stays until something else is copied).
+                val replyText = if (state.inReplyApp) store.find(state.replyClip)?.text else null
                 if (code != null && state.panel == Panel.KEYS) {
                     Box(Modifier.padding(start = 4.dp)) { CodeChip(code) { listener.onFreshTap() } }
+                } else if (replyText != null && state.panel == Panel.KEYS) {
+                    Box(Modifier.padding(start = 4.dp)) {
+                        ReplyChip(replyText, { listener.onReply(ReplyAction.OPEN) }, { listener.onFreshTap() })
+                    }
                 } else if (fresh != null && state.panel == Panel.KEYS) {
                     // Capped so a long copied text never pushes the buttons off the toolbar.
                     Box(Modifier.padding(start = 4.dp).widthIn(max = 170.dp)) { FreshChip(fresh, store) { listener.onFreshTap() } }
@@ -209,12 +217,6 @@ private fun Toolbar(state: KeyboardState, store: ClipStore, listener: KeyboardLi
                 }
                 // Right, under the thumb: from least to most used.
                 // The 📝 note-to-wiki button comes back when it is built (ToolbarAction.NOTE).
-                // Jump back into the Claude app, with Claude's own icon; only on phones that have it.
-                val context = LocalContext.current
-                val claudeIcon = remember { loadAppIcon(context, CLAUDE_PACKAGE) }
-                if (claudeIcon != null) {
-                    AppIconButton(claudeIcon, R.string.toolbar_claude) { listener.onToolbar(ToolbarAction.CLAUDE) }
-                }
                 ToolbarButton(
                     R.drawable.ic_content_paste, R.string.toolbar_clipboard,
                     active = state.panel == Panel.CLIPBOARD,

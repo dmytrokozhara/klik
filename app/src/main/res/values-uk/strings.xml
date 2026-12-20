@@ -195,4 +195,27 @@
     <string name="stickers_pack_name">Назва паку</string>
     <string name="stickers_settings_summary">Паки, їх порядок, свої стікери</string>
     <string name="stickers_rename">Перейменувати</string>
+    <string name="reply_action">Відповісти</string>
+    <string name="reply_title">Відповідь</string>
+    <string name="reply_offline">офлайн</string>
+    <string name="reply_speak">Сказати, що відповісти</string>
+    <string name="reply_agree">Погодитись</string>
+    <string name="reply_decline">Відмовити</string>
+    <string name="reply_ask">Перепитати</string>
+    <string name="reply_thank">Подякувати</string>
+    <string name="reply_type">Надрукувати</string>
+    <string name="reply_typing_hint">Намір для відповіді</string>
+    <string name="reply_done">Готово</string>
+    <string name="reply_listening">Слухаю…</string>
+    <string name="reply_writing">Пишу відповідь…</string>
+    <string name="reply_tone">Тон</string>
+    <string name="reply_shorter">Коротше</string>
+    <string name="reply_warmer">Тепліше</string>
+    <string name="reply_formal">Формально</string>
+    <string name="reply_resay">Сказати інакше</string>
+    <string name="reply_insert">Вставити</string>
+    <string name="reply_no_model">Для відповідей потрібна Gemma: завантаж у Налаштування → AI</string>
+    <string name="reply_heard_nothing">Нічого не почув. Спробуй ще</string>
+    <string name="reply_failed">Не вийшло: %s</string>
+    <string name="reply_type_first">Спершу надрукуй, що відповісти</string>
 </resources>

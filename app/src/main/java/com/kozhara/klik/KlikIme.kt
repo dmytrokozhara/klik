@@ -166,6 +166,10 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         state.selectedClip = null
         state.editingClip = null
         if (System.currentTimeMillis() - freshAt > FRESH_MS) state.freshClip = null
+        state.inReplyApp = info.packageName in Reply.APPS
+        // A reply belongs to the chat it was started in.
+        if (state.reply != null && (!state.inReplyApp || !restarting)) closeReply()
+        state.reply?.let { if (it.stage != ReplyStage.TYPING) state.panel = Panel.REPLY }
         screenshots.scan()
         updateAutoShift()
     }
@@ -523,8 +527,162 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             state.freshCode = null
             return
         }
-        val clip = clips.find(state.freshClip) ?: return
+        val clip = clips.find(state.freshClip) ?: clips.find(state.replyClip).takeIf { state.inReplyApp } ?: return
         if (paste(clip)) state.freshClip = null
+    }
+
+    // ---- reply to a copied WhatsApp message ----
+
+    private var replyJob: kotlinx.coroutines.Job? = null
+
+    override fun onReply(action: ReplyAction, intent: ReplyIntent?, tone: ReplyTone?) {
+        haptics.tap()
+        when (action) {
+            ReplyAction.OPEN -> openReply()
+            ReplyAction.CLOSE -> closeReply()
+            ReplyAction.SPEAK -> {
+                val r = state.reply ?: return
+                if (r.stage == ReplyStage.LISTENING) { dictation.finish(); return }
+                if (dictation.isBusy) return
+                if (dictation.problem() != null) { startDictation(); return }
+                r.error = null
+                r.stage = ReplyStage.LISTENING
+                state.panel = Panel.REPLY
+                dictation.startIntent { said ->
+                    val now = state.reply
+                    if (now !== r) return@startIntent
+                    if (said.isBlank()) {
+                        r.error = getString(R.string.reply_heard_nothing)
+                        r.stage = if (r.draft.isEmpty()) ReplyStage.PANEL else ReplyStage.DRAFT
+                    } else {
+                        r.typed = null
+                        writeReply(r, said, said)
+                    }
+                }
+            }
+            ReplyAction.TYPE -> {
+                val r = state.reply ?: return
+                r.error = null
+                r.stage = ReplyStage.TYPING
+                state.panel = Panel.KEYS
+            }
+            ReplyAction.TYPED -> {
+                val r = state.reply ?: return
+                val typed = fieldText()
+                if (typed.isBlank()) { r.error = getString(R.string.reply_type_first); state.message = r.error; return }
+                r.typed = typed
+                writeReply(r, typed, typed)
+            }
+            ReplyAction.QUICK -> {
+                val r = state.reply ?: return
+                val i = intent ?: return
+                r.typed = null
+                writeReply(r, getString(i.label), i.instruction)
+            }
+            ReplyAction.TONE -> {
+                val r = state.reply ?: return
+                val t = tone ?: return
+                if (r.stage != ReplyStage.DRAFT) return
+                val next = if (r.tone == t) null else t
+                r.tone = next
+                val cached = r.drafts[next]
+                if (cached != null) { r.draft = cached.first; r.back = cached.second } else writeReply(r, r.intent, r.instruction, keepTone = true)
+            }
+            ReplyAction.INSERT -> {
+                val r = state.reply ?: return
+                val ic = currentInputConnection ?: return
+                val typed = r.typed
+                ic.beginBatchEdit()
+                if (typed != null) {
+                    // The typed intent is replaced by the reply (if it is still all that's in the field).
+                    val before = ic.getTextBeforeCursor(10_000, 0)?.toString().orEmpty()
+                    val after = ic.getTextAfterCursor(10_000, 0)?.toString().orEmpty()
+                    if ((before + after).trim() == typed.trim()) ic.deleteSurroundingText(before.length, after.length)
+                }
+                ic.commitText(r.draft, 1)
+                ic.endBatchEdit()
+                // Answered: the ↩ goes away until the next copied message.
+                if (state.freshClip == state.replyClip) state.freshClip = null
+                state.replyClip = null
+                closeReply()
+            }
+        }
+    }
+
+    private fun openReply() {
+        val message = clips.find(state.replyClip)?.text ?: return
+        if (dictation.isBusy) return
+        val r = ReplyState(message)
+        state.reply = r
+        state.panel = Panel.REPLY
+        if (!dictation.hasTextModel()) {
+            r.error = getString(R.string.reply_no_model)
+            return
+        }
+        // Gemma starts loading now, while the person chooses or speaks.
+        lifecycleScope.launch { runCatching { dictation.textModel() } }
+        // Already typed something: that is what to reply.
+        val typed = fieldText()
+        if (typed.isNotBlank()) {
+            r.typed = typed
+            writeReply(r, typed, typed)
+        }
+    }
+
+    private fun closeReply() {
+        replyJob?.cancel()
+        replyJob = null
+        if (state.reply?.stage == ReplyStage.LISTENING) dictation.cancel()
+        if (state.reply != null) dictation.releaseTextModelSoon()
+        state.reply = null
+        if (state.panel == Panel.REPLY) state.panel = Panel.KEYS
+    }
+
+    /** Everything in the field (WhatsApp's message box is short). */
+    private fun fieldText(): String {
+        val ic = currentInputConnection ?: return ""
+        val before = ic.getTextBeforeCursor(10_000, 0)?.toString().orEmpty()
+        val after = ic.getTextAfterCursor(10_000, 0)?.toString().orEmpty()
+        return (before + after).trim()
+    }
+
+    private fun writeReply(r: ReplyState, shown: String, instruction: String, keepTone: Boolean = false) {
+        if (!keepTone) {
+            r.drafts.clear()
+            r.tone = null
+        }
+        r.intent = shown
+        r.instruction = instruction
+        r.error = null
+        r.stage = ReplyStage.WRITING
+        state.panel = Panel.REPLY
+        replyJob?.cancel()
+        replyJob = lifecycleScope.launch {
+            try {
+                val gemma = dictation.textModel()
+                if (gemma == null) {
+                    r.error = getString(R.string.reply_no_model)
+                    r.stage = ReplyStage.PANEL
+                    return@launch
+                }
+                val tone = r.tone
+                val draft = Reply.write(gemma, r.message, instruction, tone)
+                if (draft.isBlank()) error("empty")
+                val back = Reply.backTranslation(draft, prefs.speakLanguage)
+                r.drafts[tone] = draft to back
+                if (state.reply !== r) return@launch
+                r.draft = draft
+                r.back = back
+                r.stage = ReplyStage.DRAFT
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                r.error = getString(R.string.reply_failed, e.message ?: e.javaClass.simpleName)
+                r.stage = if (r.draft.isEmpty()) ReplyStage.PANEL else ReplyStage.DRAFT
+            } finally {
+                dictation.releaseTextModelSoon()
+            }
+        }
     }
 
     override fun onSticker(ref: String) {
@@ -655,6 +813,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
         val imageMime = (0 until desc.mimeTypeCount).map { desc.getMimeType(it) }.firstOrNull { it.startsWith("image/") }
         if (uri != null && imageMime != null) {
             val source = uri.toString()
+            state.replyClip = null
             clips.hasSource(source)?.let { markFresh(it.id); return }
             lifecycleScope.launch {
                 val copied = withContext(Dispatchers.IO) { clips.copyImage(uri, imageMime) } ?: return@launch
@@ -664,8 +823,10 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
             val text = item.text?.toString() ?: return
             if (text.isBlank()) return
             // A one-time code: its own chip, never kept in the history.
-            OneTimeCode.find(text)?.let { code -> showCode(code, text); return }
-            markFresh(clips.addText(text).id)
+            OneTimeCode.find(text)?.let { code -> state.replyClip = null; showCode(code, text); return }
+            val id = clips.addText(text).id
+            markFresh(id)
+            state.replyClip = if (Reply.canReplyTo(text)) id else null
         }
     }
 

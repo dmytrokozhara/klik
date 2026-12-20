@@ -89,6 +89,8 @@ dependencies {
     implementation("androidx.savedstate:savedstate-ktx:1.2.1")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.google.mlkit:translate:17.0.3")
+    // Which language a reply draft is in, for the line translated back (bundled, ~1 MB).
+    implementation("com.google.mlkit:language-id:17.0.6")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.google.ai.edge.litertlm:litertlm-android:latest.release")
 }

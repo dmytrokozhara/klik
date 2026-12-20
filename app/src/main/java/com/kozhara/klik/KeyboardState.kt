@@ -18,7 +18,9 @@ enum class ToolbarAction { VOICE, FIX, CLIPBOARD, NOTE, SETTINGS, HIDE, KEYBOARD
 const val CLAUDE_PACKAGE = "com.anthropic.claude"
 
 /** What fills the area under the toolbar. */
-enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI, FIX }
+enum class ReplyAction { OPEN, CLOSE, SPEAK, TYPE, TYPED, QUICK, TONE, INSERT }
+
+enum class Panel { KEYS, CLIPBOARD, SAVED, EMOJI, FIX, REPLY }
 
 /**
  * The ✦ fix: [original] is the selection (or the whole field when [whole]); [result] is null
@@ -60,6 +62,8 @@ interface KeyboardListener {
 
     /** Tap on the "just copied" chip in the toolbar. */
     fun onFreshTap()
+    /** The reply to a copied WhatsApp message: open, how to say it, tone, insert, close. */
+    fun onReply(action: ReplyAction, intent: ReplyIntent? = null, tone: ReplyTone? = null)
 
     fun onEmoji(emoji: String)
     /** A sticker by reference, "pack/file". */
@@ -105,6 +109,10 @@ class KeyboardState(
 
     /** The clip copied in the last few minutes, offered as a one-tap paste in the toolbar. */
     var freshClip by mutableStateOf<Long?>(null)
+    /** In WhatsApp: the copied message the ↩ part of the chip replies to (until something else is copied). */
+    var replyClip by mutableStateOf<Long?>(null)
+    var inReplyApp by mutableStateOf(false)
+    var reply by mutableStateOf<ReplyState?>(null)
     /** A one-time code just copied (from an SMS or email): shown as its own chip, never kept. */
     var freshCode by mutableStateOf<String?>(null)
 
