@@ -149,6 +149,7 @@ class Dictation(
                 throw e
             } catch (e: Throwable) {
                 if (recorder.isRecording) recorder.stop()
+                Diagnostics.note(context, "dictation: ${e.javaClass.simpleName}: ${e.message}")
                 intentSink?.let { sink -> intentSink = null; sink("") }
                 input()?.finishComposingText()
                 ui.status = context.getString(R.string.dict_failed, e.message ?: e.javaClass.simpleName)
@@ -369,6 +370,7 @@ class Dictation(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            Diagnostics.note(context, "translate: ${e.javaClass.simpleName}: ${e.message}")
             ""
         }
         val ic = input() ?: return

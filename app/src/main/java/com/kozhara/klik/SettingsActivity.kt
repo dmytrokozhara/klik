@@ -26,6 +26,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +55,7 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Diagnostics.catchCrashes(this)
         enableEdgeToEdge()
         if (intent.getBooleanExtra(EXTRA_ASK_MIC, false)) askMic()
         setContent {
@@ -494,6 +498,7 @@ private fun AboutScreen(back: () -> Unit) {
     val version = remember {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
     }
+    var diag by remember { mutableStateOf<String?>(null) }
     SettingsPage(stringResource(R.string.settings_about), back) {
         Group(
             { shape -> SettingsRow(shape, "Klik $version", subtitle = stringResource(R.string.setup_subtitle)) },
@@ -507,7 +512,36 @@ private fun AboutScreen(back: () -> Unit) {
                 )
             },
             { shape -> SettingsRow(shape, stringResource(R.string.settings_license), subtitle = "Apache-2.0") },
+            { shape ->
+                SettingsRow(
+                    shape, stringResource(R.string.diag_title), icon = R.drawable.ic_tune,
+                    subtitle = stringResource(R.string.diag_summary),
+                    onClick = { diag = Diagnostics.report(context) },
+                )
+            },
         )
+        diag?.let { text ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { diag = null },
+                title = { Text(stringResource(R.string.diag_title)) },
+                text = {
+                    Text(
+                        text,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        context.getSystemService(android.content.ClipboardManager::class.java)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("Klik diagnostics", text))
+                        diag = null
+                    }) { Text(stringResource(R.string.diag_copy)) }
+                },
+                dismissButton = { TextButton(onClick = { diag = null }) { Text(stringResource(R.string.cancel)) } },
+            )
+        }
         GroupLabel(stringResource(R.string.about_credits))
         val credits = listOf(
             "NVIDIA Parakeet TDT 0.6B v3" to "CC-BY-4.0 · speech recognition",

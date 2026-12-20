@@ -220,4 +220,7 @@
     <string name="reply_heard_nothing">Didn’t hear anything. Try again</string>
     <string name="reply_failed">Didn’t work: %s</string>
     <string name="reply_type_first">Type what to reply first</string>
+    <string name="diag_title">Diagnostics</string>
+    <string name="diag_summary">Models, Android, recent errors: copy and send</string>
+    <string name="diag_copy">Copy</string>
 </resources>

@@ -61,6 +61,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
 
     override fun onCreate() {
         super.onCreate()
+        Diagnostics.catchCrashes(this)
         savedStateController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
@@ -678,6 +679,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
                 throw e
             } catch (e: Throwable) {
                 r.error = getString(R.string.reply_failed, e.message ?: e.javaClass.simpleName)
+                Diagnostics.note(this@KlikIme, "reply: ${e.javaClass.simpleName}: ${e.message}")
                 r.stage = if (r.draft.isEmpty()) ReplyStage.PANEL else ReplyStage.DRAFT
             } finally {
                 dictation.releaseTextModelSoon()
@@ -723,6 +725,7 @@ class KlikIme : InputMethodService(), LifecycleOwner, ViewModelStoreOwner, Saved
                 return false
             }
             DictationProblem.MODEL_MISSING, DictationProblem.CLOUD_KEY_MISSING -> {
+                Diagnostics.note(this, "dictation: ${dictation.problem()} (${speechModel(prefs)?.title ?: "cloud"})")
                 state.message = getString(R.string.dict_need_model)
                 startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return false

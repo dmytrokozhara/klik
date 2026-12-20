@@ -218,4 +218,7 @@
     <string name="reply_heard_nothing">Нічого не почув. Спробуй ще</string>
     <string name="reply_failed">Не вийшло: %s</string>
     <string name="reply_type_first">Спершу надрукуй, що відповісти</string>
+    <string name="diag_title">Діагностика</string>
+    <string name="diag_summary">Моделі, Android, останні збої: скопіюй і надішли</string>
+    <string name="diag_copy">Скопіювати</string>
 </resources>
